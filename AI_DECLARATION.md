@@ -167,3 +167,37 @@ def test_running_out_of_codons_makes_individual_invalid(toy_grammar):
 [0]: invalid without wrapping
 14 passed in the mapper suite
 ```
+
+### B13. Distinguish single-choice expansion from codon use
+
+**Source commit.** `805001d983d49a5f7757b62150bf257956c21956`
+
+**Reconstruction tool and model.** OpenAI Codex (GPT-6.2 Sol)
+
+**Prompt.** Does the mapper skip a forced rule properly? Try <s> -> <a> and then x or y with just one codon.
+
+**Output.** The forced `<s>` expansion consumes zero codons. Codon 1 selects `y` at `<a>`. The result records one used codon and two nonterminal expansions.
+
+**Kept.** For `<s> ::= <a>` and `<a> ::= x | y`, genome `[1]` produces `y` using one codon and expanding two nonterminals.
+
+**Test excerpt from `tests/test_grammar_and_mapper.py`.**
+
+```python
+def test_single_choice_rules_do_not_consume_codons():
+    grammar = parse_grammar_text("<s> ::= <a>\n<a> ::= x | y")
+    result = map_genome_to_phenotype([1], grammar)
+    assert result.phenotype == "y"
+    assert result.used_codons == 1
+    assert result.derivation_tree_nodes == 2
+```
+
+**Rejected.** Consuming a codon even when there is only one possible production.
+
+**Validated.** The single-choice case passed in the full mapper suite.
+
+**Recorded results.**
+
+```text
+[1] -> y, used_codons=1, derivation_tree_nodes=2
+14 passed in the mapper suite
+```
