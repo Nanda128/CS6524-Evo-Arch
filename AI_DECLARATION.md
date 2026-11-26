@@ -98,3 +98,38 @@ def map_genome_to_phenotype(
 [6, 4, 3, 7, 99, 98] -> x+x (4 codons used)
 14 passed
 ```
+
+### B11. Detect indirect grammar recursion
+
+**Source commit.** `805001d983d49a5f7757b62150bf257956c21956`
+
+**Reconstruction tool and model.** OpenAI Codex (GPT-6.2 Sol)
+
+**Prompt.** Can you check this parser against a cycle that goes through two rules? Try a -> b -> a with a terminal beside it, I want to know what gets flagged.
+
+**Output.** In `<a> ::= <b> | x` and `<b> ::= (<a>) | y`, the first alternative of each rule can lead back to its own nonterminal through the other rule. The terminal alternative `y` is nonrecursive.
+
+**Kept.** The alternatives `<a> ::= <b>` and `<b> ::= (<a>)` are flagged as recursive through their dependency cycle. The terminal `y` remains nonrecursive.
+
+**Test excerpt from `tests/test_grammar_and_mapper.py`.**
+
+```python
+def test_indirect_recursion_is_detected():
+    grammar = parse_grammar_text("<a> ::= <b> | x\n<b> ::= (<a>) | y")
+    assert grammar.productions_for("<a>")[0].is_recursive
+    assert grammar.productions_for("<b>")[0].is_recursive
+    assert not grammar.productions_for("<b>")[1].is_recursive
+```
+
+**Rejected.** Looking only for a direct self-reference in the production. That would miss the cycle.
+
+**Validated.** The full mapper test file passed all 14 cases.
+
+**Recorded results.**
+
+```text
+<a> -> <b>: recursive
+<b> -> (<a>): recursive
+<b> -> y: nonrecursive
+14 passed in the mapper suite
+```
