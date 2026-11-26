@@ -133,3 +133,37 @@ def test_indirect_recursion_is_detected():
 <b> -> y: nonrecursive
 14 passed in the mapper suite
 ```
+
+### B12. Reject codon exhaustion and disable wrapping
+
+**Source commit.** `805001d983d49a5f7757b62150bf257956c21956`
+
+**Reconstruction tool and model.** OpenAI Codex (GPT-6.2 Sol)
+
+**Prompt.** What happens if I chop the last codon off the worked example? Check it actually fails, I dont want it looping back through the same list.
+
+**Output.** The genome [6, 4, 3] is invalid with no phenotype and three codons used. The separate [0] case also becomes invalid. The mapper does not wrap.
+
+**Kept.** An incomplete genome `[6, 4, 3]` returns no phenotype and reports three used codons. The adjacent wrapping test rejects `[0]` instead of continually rereading the codon.
+
+**Test excerpt from `tests/test_grammar_and_mapper.py`.**
+
+```python
+def test_running_out_of_codons_makes_individual_invalid(toy_grammar):
+    result = map_genome_to_phenotype([6, 4, 3], toy_grammar)
+    assert not result.is_valid
+    assert result.phenotype is None
+    assert result.used_codons == 3
+```
+
+**Rejected.** Reusing the first codon after exhaustion or returning a partial program as valid.
+
+**Validated.** The exhaustion and wrapping cases both passed in the 14-case mapper suite.
+
+**Recorded results.**
+
+```text
+[6, 4, 3]: invalid, phenotype=None, used_codons=3
+[0]: invalid without wrapping
+14 passed in the mapper suite
+```
