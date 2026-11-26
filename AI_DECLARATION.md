@@ -201,3 +201,37 @@ def test_single_choice_rules_do_not_consume_codons():
 [1] -> y, used_codons=1, derivation_tree_nodes=2
 14 passed in the mapper suite
 ```
+
+### B14. Apply a derivation-depth limit
+
+**Source commit.** `805001d983d49a5f7757b62150bf257956c21956`
+
+**Reconstruction tool and model.** OpenAI Codex (GPT-6.2 Sol)
+
+**Prompt.** Can you use the same genome with and without the depth cap? I want a check that shows it's the cap making it fail.
+
+**Output.** Use [0, 0, 1, 0, 1, 0, 1]. With the cap omitted it maps to `x+x+x` at depth three. With the cap set to two, the same genome is invalid.
+
+**Kept.** Genome `[0, 0, 1, 0, 1, 0, 1]` produces `x+x+x` at depth 3. The same genome is invalid with a depth cap of 2.
+
+**Test excerpt from `tests/test_grammar_and_mapper.py`.**
+
+```python
+def test_maximum_tree_depth_marks_deep_programs_invalid(toy_grammar):
+    genome = [0, 0, 1, 0, 1, 0, 1]  # x+x+x, whose left-most <e> sits at depth 3
+    result = map_genome_to_phenotype(genome, toy_grammar)
+    assert result.phenotype == "x+x+x" and result.derivation_tree_depth == 3
+    assert not map_genome_to_phenotype(genome, toy_grammar, maximum_tree_depth=2).is_valid
+```
+
+**Rejected.** Inferring depth from genome length. The paired calls keep the genome fixed and vary the depth cap.
+
+**Validated.** The test performs both calls and passed in the full mapper suite.
+
+**Recorded results.**
+
+```text
+Without depth cap: x+x+x, depth=3
+Depth cap 2: invalid
+14 passed in the mapper suite
+```
