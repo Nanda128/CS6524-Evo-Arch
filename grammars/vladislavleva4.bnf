@@ -1,0 +1,7 @@
+# Vladislavleva-4 symbolic regression grammar (five input variables x0..x4).
+# Same operators as Keijzer-6, plus a small set of constants.
+<expr>  ::= (<expr> <op> <expr>) | pdiv(<expr>, <expr>) | <func>(<expr>) | <var>
+<op>    ::= + | - | *
+<func>  ::= psqrt | plog | square
+<var>   ::= x0 | x1 | x2 | x3 | x4 | <const>
+<const> ::= 1.0 | 2.0 | 3.0 | 5.0

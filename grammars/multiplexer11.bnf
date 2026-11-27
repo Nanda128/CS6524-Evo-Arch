@@ -1,0 +1,4 @@
+# 11-bit Boolean multiplexer grammar (Koza, 1992): AND, OR, NOT and IF over
+# three address bits a0..a2 and eight data bits d0..d7.
+<bool>  ::= AND(<bool>, <bool>) | OR(<bool>, <bool>) | NOT(<bool>) | IF(<bool>, <bool>, <bool>) | <input>
+<input> ::= a0 | a1 | a2 | d0 | d1 | d2 | d3 | d4 | d5 | d6 | d7
