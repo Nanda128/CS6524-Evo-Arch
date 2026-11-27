@@ -315,3 +315,39 @@ def test_keijzer6_target_is_the_harmonic_number():
 Keijzer-6 targets for [1, 2, 4]: [1.0, 1.5, 25/12]
 17 passed in the benchmark suite
 ```
+
+### B16. Check the exact Vladislavleva-4 expression
+
+**Source commit.** `b0f0330d140451e60d158ef6c296a252f75df572`
+
+**Reconstruction tool and model.** OpenAI Codex (GPT-6.2 Sol)
+
+**Prompt.** Try the known Vladislavleva formula on both splits. Do we get basically zero, and does the train set stay the same if I make the problem again?
+
+**Output.** Evaluate the exact expression on 1,024 training targets and 5,000 test targets. Both RMSEs should be within 10⁻¹² of zero. Compare training targets from two fresh instances to check reproducibility.
+
+**Kept.** The reference expression scores zero to an absolute tolerance of 10⁻¹² on both data sets. The training and test sets contain 1,024 and 5,000 targets respectively.
+
+**Test excerpt from `tests/test_problems.py`.**
+
+```python
+def test_vladislavleva4_exact_formula_scores_zero_and_data_is_fixed():
+    problem = create_problem("vladislavleva4")
+    assert problem.training_fitness(EXACT_VLADISLAVLEVA4) == pytest.approx(0.0, abs=1e-12)
+    assert problem.test_fitness(EXACT_VLADISLAVLEVA4) == pytest.approx(0.0, abs=1e-12)
+    assert len(problem.training_targets) == 1024 and len(problem.test_targets) == 5000
+    assert np.array_equal(problem.training_targets, create_problem("vladislavleva4").training_targets)
+```
+
+**Rejected.** Checking the training split alone or requiring bit-for-bit zero from floating-point evaluation.
+
+**Validated.** The test also compares training targets from two fresh problem instances. All 17 benchmark cases passed.
+
+**Recorded results.**
+
+```text
+Training RMSE and test RMSE: 0 within absolute tolerance 1e-12
+Training targets: 1024, identical across two instances
+Test targets: 5000
+17 passed in the benchmark suite
+```
