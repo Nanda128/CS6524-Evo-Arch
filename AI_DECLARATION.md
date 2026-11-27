@@ -351,3 +351,36 @@ Training targets: 1024, identical across two instances
 Test targets: 5000
 17 passed in the benchmark suite
 ```
+
+### B17. Compare the Santa Fe step limits
+
+**Source commit.** `b0f0330d140451e60d158ef6c296a252f75df572`
+
+**Reconstruction tool and model.** OpenAI Codex (GPT-6.2 Sol)
+
+**Prompt.** Can you run the reference ant program with 400 steps and then 600? I keep mixing up which one actually finishes.
+
+**Output.** At 600 steps, it eats all 89 pellets and scores zero. At 400 steps, it leaves pellets uneaten and the score is positive.
+
+**Kept.** The reference ant program leaves zero pellets at 600 steps and a positive number at 400. The comparison preserves the step budget as part of the fitness definition.
+
+**Test excerpt from `tests/test_problems.py`.**
+
+```python
+def test_koza_solution_needs_more_than_400_steps():
+    """Koza's published solution eats all 89 pellets at 600 steps but not at 400."""
+    assert create_problem("santa_fe_ant", step_limit=600).training_fitness(KOZA_SANTA_FE_SOLUTION) == 0.0
+    assert create_problem("santa_fe_ant", step_limit=400).training_fitness(KOZA_SANTA_FE_SOLUTION) > 0.0
+```
+
+**Rejected.** Treating the reference program as guaranteed to finish regardless of the step budget.
+
+**Validated.** The reference-program test passed in the full benchmark suite.
+
+**Recorded results.**
+
+```text
+600 steps: 0 pellets left
+400 steps: positive number of pellets left
+17 passed in the benchmark suite
+```
