@@ -285,3 +285,33 @@ Without depth cap: x+x+x, depth=3
 Depth cap 2: invalid
 14 passed in the mapper suite
 ```
+
+### B15. Compare Keijzer-6 targets to harmonic sums
+
+**Source commit.** `b0f0330d140451e60d158ef6c296a252f75df572`
+
+**Reconstruction tool and model.** OpenAI Codex (GPT-6.2 Sol)
+
+**Prompt.** Can we check the Keijzer targets by hand at 1, 2 and 4? Just the exact sums.
+
+**Output.** The targets are 1, 1 + 1/2 = 1.5, and 1 + 1/2 + 1/3 + 1/4 = 25/12.
+
+**Kept.** Inputs 1, 2, and 4 produce 1.0, 1.5, and 25/12. The expected values come from the finite harmonic sums.
+
+**Test excerpt from `tests/test_problems.py`.**
+
+```python
+def test_keijzer6_target_is_the_harmonic_number():
+    assert keijzer6_target_function([1, 2, 4]) == pytest.approx([1.0, 1.5, 25 / 12])
+```
+
+**Rejected.** Using a logarithmic approximation as the expected value for these small inputs. The benchmark uses finite harmonic sums.
+
+**Validated.** The harmonic-target comparison passed in the 17-case benchmark suite.
+
+**Recorded results.**
+
+```text
+Keijzer-6 targets for [1, 2, 4]: [1.0, 1.5, 25/12]
+17 passed in the benchmark suite
+```
