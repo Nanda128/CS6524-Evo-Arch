@@ -384,3 +384,40 @@ def test_koza_solution_needs_more_than_400_steps():
 400 steps: positive number of pellets left
 17 passed in the benchmark suite
 ```
+
+### B18. Check multiplexer errors by hand
+
+**Source commit.** `b0f0330d140451e60d158ef6c296a252f75df572`
+
+**Reconstruction tool and model.** OpenAI Codex (GPT-6.2 Sol)
+
+**Prompt.** Could you work out what a0 and d3 should score before we trust the multiplexer test? I dont think they should be the same.
+
+**Output.** Predicting `a0` is wrong on half the rows, giving 1,024 errors. The predictor `d3` is correct on the 256 rows that select it and wrong on half of the other 1,792 rows, giving 896 errors.
+
+**Kept.** An address-bit predictor `a0` makes 1,024 errors over 2,048 inputs. `d3` fits the 256 rows in which it is selected and misses half of the 1,792 other rows, giving 896 errors.
+
+**Test excerpt from `tests/test_problems.py`.**
+
+```python
+def test_single_input_multiplexer_error_counts():
+    problem = create_problem("multiplexer11")
+    # An address bit is unrelated to the output, so it is wrong in exactly half the cases.
+    assert problem.training_fitness("a0") == 1024.0
+    # d3 is always right when the address selects d3 (256 cases) and right half the
+    # time otherwise, so it is wrong in 1792 / 2 = 896 cases.
+    assert problem.training_fitness("d3") == 896.0
+```
+
+**Rejected.** Assigning both predictors 1,024 errors. The selected `d3` rows change the second count.
+
+**Validated.** The two scores and the separate perfect-program zero-error test passed in the full benchmark suite.
+
+**Recorded results.**
+
+```text
+a0: 1024 errors out of 2048
+d3: 896 errors out of 2048
+Reference program: 0 errors
+17 passed in the benchmark suite
+```
