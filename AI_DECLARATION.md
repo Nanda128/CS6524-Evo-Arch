@@ -99,6 +99,56 @@ def map_genome_to_phenotype(
 14 passed
 ```
 
+### B2. Implement Santa Fe ant fitness
+
+**Source commit.** `b0f0330d140451e60d158ef6c296a252f75df572`
+
+**Reconstruction tool and model.** OpenAI Codex (GPT-6.2 Sol)
+
+**Prompt.** Can you put together the ant fitness function for this trail? The ant starts at the top left facing east. Moves and turns each use up a step, and the grid wraps around. Start from the same trail each time. We're minimising so I need food still on the trail as the score.
+
+**Output.** Keep a fresh set of food cells for each evaluation. Wrap the row and column in `cell_ahead()` and consume a step in `perform()`, including on a turn. Run the parsed instructions repeatedly until the food or step budget runs out. Break if a pass uses no steps, then return the starting pellet count minus the amount eaten.
+
+**Kept.** The benchmark scores pellets left uneaten. The trail has 89 pellets. A move-only program leaves 86 and a turn-only program leaves all 89. The description retains the score as recorded and gives the pellets eaten separately.
+
+**Implementation excerpt from `ge_init/problems/santa_fe_ant.py`.**
+
+```python
+    def training_fitness(self, phenotype: str) -> float:
+        instructions = parse_ant_program(phenotype)
+        simulation = AntSimulation(self.food_cells, self.grid_rows, self.grid_columns, self.step_limit)
+        # Every grammar-generated program contains at least one action on every path,
+        # so each pass through the program uses at least one step and the loop ends.
+        while not simulation.is_finished():
+            steps_left_before_this_pass = simulation.steps_left
+            simulation.run_instructions(instructions)
+            if simulation.steps_left == steps_left_before_this_pass:
+                break  # defensive: a program with no actions would otherwise loop forever
+        return float(len(self.food_cells) - simulation.food_eaten)
+```
+
+**Code excerpt from `tests/test_problems.py`.**
+
+```python
+def test_ant_that_only_moves_eats_the_three_pellets_in_its_row():
+    assert create_problem("santa_fe_ant").training_fitness("move()") == 86.0
+
+def test_ant_that_only_turns_eats_nothing():
+    assert create_problem("santa_fe_ant").training_fitness("left()") == 89.0
+```
+
+**Rejected.** Returning the number eaten as a minimisation score, or allowing an empty program to repeat without spending any steps.
+
+**Validated.** Ran the full `tests/test_problems.py` file. The two examples use complete benchmark programs and test their exact training fitness.
+
+**Recorded results.**
+
+```text
+move(): 86.0 left uneaten (3 eaten)
+left(): 89.0 left uneaten (0 eaten)
+17 passed
+```
+
 ### B11. Detect indirect grammar recursion
 
 **Source commit.** `805001d983d49a5f7757b62150bf257956c21956`
