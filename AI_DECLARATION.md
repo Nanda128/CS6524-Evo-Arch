@@ -149,6 +149,56 @@ left(): 89.0 left uneaten (0 eaten)
 17 passed
 ```
 
+### B3. Implement tree initialisation and genome encoding
+
+**Source commit.** `b39dafbf0f9618e6ad2de808736450424dee125f`
+
+**Reconstruction tool and model.** OpenAI Codex (GPT-6.2 Sol)
+
+**Prompt.** I need the tree builders to work with the same mapper as the random initialisers. Can we build the tree first and then turn it into codons? For full vs grow keep the depth rules separate. Also check that nothing changes after mapping the genome back.
+
+**Output.** Build grammar derivation trees using full, grow, or PTC2 and then encode the chosen productions in leftmost expansion order. For a rule with multiple alternatives, use a codon whose remainder equals the chosen production index. Skip forced productions. Feed the encoded genome into the same mapper and compare the resulting phenotype with the tree's terminal text.
+
+**Kept.** Full initialisation reached each requested depth from 3 to 8 in the multiplexer example. Depth equality applies to the full case here. Phenotype equivalence was checked separately for full, grow and PTC2 after encoding each generated tree as a genome.
+
+**Code excerpt from `tests/test_initialisers.py`.**
+
+```python
+def test_full_method_reaches_the_maximum_depth():
+    grammar = ALL_GRAMMARS["multiplexer11"]
+    rng = np.random.default_rng(2)
+    for maximum_depth in range(3, 9):
+        tree = build_full_or_grow_tree(grammar, maximum_depth, use_full_method=True, rng=rng)
+        genome = encode_tree_as_genome(tree, grammar, CODON_UPPER_BOUND, rng)
+        assert map_genome_to_phenotype(genome, grammar).derivation_tree_depth == maximum_depth
+
+def test_encoded_trees_map_back_to_the_same_program(grammar_name, builder):
+    """Round trip (slide 9): every SI and PTC2 genome maps back to the exact tree it encodes."""
+    grammar = ALL_GRAMMARS[grammar_name]
+    rng = np.random.default_rng(42)
+    for _ in range(100):
+        if builder == "ptc2":
+            tree = build_ptc2_tree(grammar, int(rng.integers(1, 60)), maximum_depth=10, rng=rng)
+        else:
+            tree = build_full_or_grow_tree(grammar, int(rng.integers(3, 9)), builder == "full", rng)
+        genome = encode_tree_as_genome(tree, grammar, CODON_UPPER_BOUND, rng)
+        mapping = map_genome_to_phenotype(genome, grammar)
+        assert mapping.is_valid
+        assert mapping.used_codons == len(genome)
+        assert mapping.phenotype == tree_to_phenotype(tree)
+```
+
+**Rejected.** Encoding forced productions as codons or assuming the grow and PTC2 builders must hit the depth cap. Depth equality was checked for the full builder.
+
+**Validated.** Ran the full `tests/test_initialisers.py` file. The round-trip check covered four grammars and three initialisation builders. Each parameter combination uses 100 seeded iterations.
+
+**Recorded results.**
+
+```text
+Full initialiser depths checked: 3, 4, 5, 6, 7, 8
+28 passed
+```
+
 ### B11. Detect indirect grammar recursion
 
 **Source commit.** `805001d983d49a5f7757b62150bf257956c21956`
