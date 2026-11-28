@@ -507,3 +507,38 @@ RVD: 200 valid, distinct phenotypes and at least one invalid rejection
 RND: fixed-length genomes, invalid individuals retained
 28 passed in the initialisation suite
 ```
+
+### B20. Check that initialisation is seed-reproducible
+
+**Source commit.** `b39dafbf0f9618e6ad2de808736450424dee125f`
+
+**Reconstruction tool and model.** OpenAI Codex (GPT-6.2 Sol)
+
+**Prompt.** Can you make sure PTC2 gives me the same genomes if I start it twice with seed 8? Compare the actual lists.
+
+**Output.** Create two independent initialisers with the same settings. Start separate random number generators at seed 8, produce 50 multiplexer individuals from each, and compare the ordered genome lists.
+
+**Kept.** Two independently constructed PTC2 initialisers with seed 8 produce the same ordered list of 50 multiplexer genomes.
+
+**Test excerpt from `tests/test_initialisers.py`.**
+
+```python
+def test_initialisers_are_reproducible_from_the_seed():
+    grammar = ALL_GRAMMARS["multiplexer11"]
+    first = make("ptc2", minimum_size=1, maximum_size=40, maximum_depth=8, tail_ratio=0.5)
+    second = make("ptc2", minimum_size=1, maximum_size=40, maximum_depth=8, tail_ratio=0.5)
+    genomes_a = [i.genome for i in first.create_population(50, grammar, np.random.default_rng(8))]
+    genomes_b = [i.genome for i in second.create_population(50, grammar, np.random.default_rng(8))]
+    assert genomes_a == genomes_b
+```
+
+**Rejected.** Comparing only the population size or average tree depth. Matching aggregates can conceal different genomes.
+
+**Validated.** The test compares entire genome lists and passed in the full initialisation suite.
+
+**Recorded results.**
+
+```text
+PTC2, seed 8: both ordered lists contain the same 50 genomes
+28 passed in the initialisation suite
+```
