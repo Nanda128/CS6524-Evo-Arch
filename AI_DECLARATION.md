@@ -471,3 +471,39 @@ d3: 896 errors out of 2048
 Reference program: 0 errors
 17 passed in the benchmark suite
 ```
+
+### B19. Distinguish RND and RVD population behavior
+
+**Source commit.** `b39dafbf0f9618e6ad2de808736450424dee125f`
+
+**Reconstruction tool and model.** OpenAI Codex (GPT-6.2 Sol)
+
+**Prompt.** Can you compare what comes out of RND vs RVD? Check for duplicates by program, because the codons can be different and still map to the same thing.
+
+**Output.** For the RVD case with seed 5, check all 200 individuals are valid, that all 200 phenotypes are distinct, and that at least one invalid candidate was rejected. The separate RND case checks fixed-length genomes and retains invalid individuals.
+
+**Kept.** With seed 5, RVD produced 200 distinct valid Keijzer-6 phenotypes and recorded at least one invalid rejection. The adjacent RND case keeps fixed-length genomes and retains invalid individuals.
+
+**Test excerpt from `tests/test_initialisers.py`.**
+
+```python
+def test_rvd_population_is_valid_and_unique():
+    grammar = ALL_GRAMMARS["keijzer6"]
+    initialiser = make("rvd", genome_length=100)
+    population = initialiser.create_population(200, grammar, np.random.default_rng(5))
+    assert all(individual.is_valid for individual in population)
+    assert len({individual.phenotype for individual in population}) == 200
+    assert initialiser.statistics.invalid_candidates_rejected > 0
+```
+
+**Rejected.** Applying the validity and uniqueness requirements of RVD to RND, or checking genotype uniqueness in place of phenotype uniqueness.
+
+**Validated.** Both cases passed in the 28-test initialisation suite.
+
+**Recorded results.**
+
+```text
+RVD: 200 valid, distinct phenotypes and at least one invalid rejection
+RND: fixed-length genomes, invalid individuals retained
+28 passed in the initialisation suite
+```
