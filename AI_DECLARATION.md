@@ -199,6 +199,81 @@ Full initialiser depths checked: 3, 4, 5, 6, 7, 8
 28 passed
 ```
 
+### B4. Implement the GE loop and evaluation budget
+
+**Source commit.** `9d2a7d8cf1ea40e5ce30de6f3b9d82edc3071bdc`
+
+**Reconstruction tool and model.** OpenAI Codex (GPT-6.2 Sol)
+
+**Prompt.** Can you wire up the actual GE run now? Start with the generated population, keep the elites and fill the other slots with tournament-selected offspring. Cache fitness for repeats but keep the budget fair with the baselines. It needs to give the same trace if I reuse the seed.
+
+**Output.** Create one RNG per run and pass it to the initialiser and variation operators. Evaluate the full initial population. In each generation, select elites, create only enough offspring to fill the vacant slots, evaluate those offspring and keep a generation record. Map crossover offspring before mutation to find their effective codon length. Put accounting and phenotype caching inside the evaluator and charge every evaluation request.
+
+**Kept.** The evaluator increments the budget counter before deciding whether to reuse cached fitness, reject an invalid individual, or score a new phenotype. The cache reduces scoring work. Each request still spends one evaluation.
+
+**Implementation excerpt from `ge_init/engine.py`.**
+
+```python
+    for generation in range(1, settings.generations + 1):
+        elites = select_elites(population, settings.elite_count)
+        offspring = create_offspring(population, settings.population_size - len(elites), settings, grammar, rng)
+        for child in offspring:
+            evaluator.evaluate(child)
+        population = generational_replacement_with_elitism(elites, offspring)
+        generation_history.append({"generation": generation, "evaluations_used": evaluator.evaluations_used,
+                                   **summarise_population(population)})
+```
+
+**Code excerpt from `ge_init/evaluation.py`.**
+
+```python
+def evaluate(self, individual: Individual) -> float:
+        self.evaluations_used += 1
+        if not individual.is_valid:
+            fitness = math.inf
+        elif individual.phenotype in self.fitness_by_phenotype:
+            self.cache_hits += 1
+            fitness = self.fitness_by_phenotype[individual.phenotype]
+        else:
+            fitness = self.problem.training_fitness(individual.phenotype)
+            self.fitness_by_phenotype[individual.phenotype] = fitness
+        individual.fitness = fitness
+        individual.has_been_evaluated = True
+        self._record_if_new_best(individual)
+        return fitness
+```
+
+**Code excerpt from `tests/test_operators_and_engine.py`.**
+
+```python
+def test_evaluator_counts_cache_hits_and_invalid_individuals_against_the_budget():
+    evaluator = FitnessEvaluator(create_problem("keijzer6"))
+    first, repeat = individual_with_fitness(math.inf, "x"), individual_with_fitness(math.inf, "x")
+    invalid = Individual(genome=[1], phenotype=None, is_valid=False, used_codons=1,
+                         derivation_tree_depth=1, derivation_tree_nodes=1)
+    evaluator.evaluate(first)
+    evaluator.evaluate(repeat)
+    evaluator.evaluate(invalid)
+    assert evaluator.evaluations_used == 3
+    assert evaluator.cache_hits == 1
+    assert repeat.fitness == first.fitness
+    assert invalid.fitness == math.inf
+```
+
+**Rejected.** Re-evaluating the preserved elites or charging only cache misses and valid mappings. Either would change the configured evaluation budget.
+
+**Validated.** Ran the full `tests/test_operators_and_engine.py` file, including the evaluator case, exact-budget checks for GE and both baselines, and the same-seed reproducibility checks. The focused case evaluates a phenotype, the same phenotype again, and an invalid individual.
+
+**Recorded results.**
+
+```text
+evaluations_used == 3
+cache_hits == 1
+repeat.fitness == first.fitness
+invalid.fitness == math.inf
+18 passed
+```
+
 ### B11. Detect indirect grammar recursion
 
 **Source commit.** `805001d983d49a5f7757b62150bf257956c21956`
