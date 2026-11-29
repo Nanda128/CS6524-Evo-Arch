@@ -617,3 +617,41 @@ def test_initialisers_are_reproducible_from_the_seed():
 PTC2, seed 8: both ordered lists contain the same 50 genomes
 28 passed in the initialisation suite
 ```
+
+### B21. Check the exact GE budget across initialisers
+
+**Source commit.** `9d2a7d8cf1ea40e5ce30de6f3b9d82edc3071bdc`
+
+**Reconstruction tool and model.** OpenAI Codex (GPT-6.2 Sol)
+
+**Prompt.** Can you sanity check that small GE run for all four initialisers? It starts with 40, keeps an elite each time, and runs five generations. Check the trace too.
+
+**Output.** An initial population of 40 and five batches of 39 produce a budget of 235. Run each initialiser twice with seed 11. Compare the budget, best-so-far trace, and final best phenotype.
+
+**Kept.** For four methods, the expected budget is 40 initial evaluations plus 5 batches of 39, for 235 evaluations. Repeating a method at seed 11 gives identical best-so-far traces and final phenotypes.
+
+**Test excerpt from `tests/test_operators_and_engine.py`.**
+
+```python
+def test_engine_uses_exactly_the_budget_and_is_reproducible(initialiser):
+    problem = create_problem("keijzer6")
+    grammar = load_grammar_file(problem.grammar_path)
+    settings = small_settings(initialiser=initialiser)
+    first = ALGORITHMS_BY_NAME["grammatical_evolution"](problem, grammar, settings, seed=11)
+    second = ALGORITHMS_BY_NAME["grammatical_evolution"](problem, grammar, settings, seed=11)
+    assert first["evaluations_used"] == settings.evaluation_budget == 40 + 5 * 39
+    assert first["best_so_far_trace"] == second["best_so_far_trace"]
+    assert first["best_phenotype"] == second["best_phenotype"]
+```
+
+**Rejected.** Counting 40 new evaluations for each batch or checking only the final fitness for repeatability.
+
+**Validated.** All four parameter cases passed in the 18-case operator and engine suite.
+
+**Recorded results.**
+
+```text
+RND, RVD, SI and PTC2: 235 evaluations each
+Both seed-11 runs per method: identical best-so-far traces and final phenotypes
+18 passed in the operator and engine suite
+```
