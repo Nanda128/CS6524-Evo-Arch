@@ -334,6 +334,68 @@ $ python experiments/run_experiment.py configs/review_resume.yaml --workers 1 --
 1 runs in configs/review_resume.yaml; 1 already done; running 0 on 1 workers
 ```
 
+### B6. Implement Holm correction and A12 for minimisation
+
+**Source commit.** `a225c824d1bdced2a3ed456fe33d054952866503`
+
+**Reconstruction tool and model.** OpenAI Codex (GPT-6.2 Sol)
+
+**Prompt.** Can you do the stats helpers for the comparisons? The order in the report has to stay the same after Holm. For A12 lower fitness wins and ties count half, I keep getting that backwards.
+
+**Output.** Sort the p-values while retaining their original indices. Multiply each by the number of hypotheses still at or above its rank, cap at one, and carry forward the largest adjusted value. Write each result back to its original position. For A12, compare each value from the first group with every value from the second. Return the share of lower values plus half the share of ties.
+
+**Kept.** The Holm check preserves the order of the comparisons after adjustment. The A12 example keeps the minimisation direction explicit. The first sample has A12 of 1.0 when every value is lower than every value in the second sample.
+
+**Implementation excerpt from `ge_init/analysis/statistics.py`.**
+
+```python
+def holm_adjusted_p_values(p_values: list[float]) -> list[float]:
+    """Holm-Bonferroni adjusted p-values, returned in the original order.
+
+    Sort ascending; the i-th smallest (0-based) is multiplied by (m - i); adjusted values
+    are made non-decreasing and capped at 1. Reject where adjusted p < alpha.
+    """
+    number_of_tests = len(p_values)
+    order = np.argsort(p_values)
+    adjusted = [0.0] * number_of_tests
+    running_maximum = 0.0
+    for rank, original_position in enumerate(order):
+        candidate = min(1.0, (number_of_tests - rank) * p_values[original_position])
+        running_maximum = max(running_maximum, candidate)
+        adjusted[original_position] = running_maximum
+    return adjusted
+```
+
+**Code excerpt from `tests/test_statistics.py`.**
+
+```python
+def test_holm_correction_textbook_example():
+    # p = 0.01, 0.04, 0.03 with m = 3: sorted 0.01*3=0.03, 0.03*2=0.06, 0.04*1=0.04 -> monotone 0.06
+    assert holm_adjusted_p_values([0.01, 0.04, 0.03]) == pytest.approx([0.03, 0.06, 0.06])
+    # 0.5 * 2 = 1.0 caps at 1, and the next value cannot be smaller than that.
+    assert holm_adjusted_p_values([0.5, 0.9]) == pytest.approx([1.0, 1.0])
+
+def test_a12_for_minimisation():
+    assert probability_first_is_better_a12([1, 2], [3, 4]) == 1.0
+    assert probability_first_is_better_a12([3, 4], [1, 2]) == 0.0
+    assert probability_first_is_better_a12([1, 2], [1, 2]) == 0.5
+    # pairs: (1,1)=tie, (1,3)=win, (2,1)=loss, (2,3)=win -> (2 + 0.5) / 4
+    assert probability_first_is_better_a12([1, 2], [1, 3]) == pytest.approx(0.625)
+```
+
+**Rejected.** Returning the adjusted values in sorted order, omitting the running maximum, or scoring A12 in the larger-is-better direction.
+
+**Validated.** Ran the full `tests/test_statistics.py` file. The Holm example was also checked by hand. Sorting the input gives 0.01, 0.03 and 0.04. Scaling by 3, 2 and 1 and taking cumulative maxima gives 0.03, 0.06 and 0.06.
+
+**Recorded results.**
+
+```text
+Holm([0.01, 0.04, 0.03]) -> [0.03, 0.06, 0.06]
+A12([1, 2], [3, 4]) -> 1.0
+A12([3, 4], [1, 2]) -> 0.0
+6 passed
+```
+
 ### B11. Detect indirect grammar recursion
 
 **Source commit.** `805001d983d49a5f7757b62150bf257956c21956`
