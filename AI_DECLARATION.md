@@ -274,6 +274,66 @@ invalid.fitness == math.inf
 18 passed
 ```
 
+### B5. Implement resumable experiment runs
+
+**Source commit.** `61d04f026d0f4d4c7ef949ab289e4ade5fce5698`
+
+**Reconstruction tool and model.** OpenAI Codex (GPT-6.2 Sol)
+
+**Prompt.** Can you make the YAML runner pick up after I stop a batch? There's a lot of seeds and I dont want to rerun the ones that finished. One JSON file per job is fine. Make sure a partial write doesn't look like a finished run next time.
+
+**Output.** Derive a deterministic output path from each job and schedule jobs whose final paths are absent. Serialize a completed result to a sibling temporary file and replace the final path when the write completes. Keep the existing path on rerun so finished jobs are skipped.
+
+**Kept.** Completed results are written to a temporary file and renamed to their final path. On startup, the runner only schedules jobs whose final paths are absent. The command below exercises skipping a finished run. It does not exercise a process interruption during a write.
+
+**Code excerpt from `experiments/run_experiment.py`.**
+
+```python
+def run_one_job(job_and_output_path: tuple[RunJob, Path]) -> str:
+    job, output_path = job_and_output_path
+    problem, grammar = problem_and_grammar(job.problem_name, tuple(sorted(job.settings.problem_settings.items())))
+    result = ALGORITHMS_BY_NAME[job.algorithm_name](problem, grammar, job.settings, job.seed)
+    result.update(experiment=job.experiment_name, algorithm_label=job.algorithm_label, variant=job.variant_label)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    temporary_path = output_path.with_suffix(".tmp")
+    temporary_path.write_text(json.dumps(result))
+    temporary_path.replace(output_path)  # atomic: a half-written file is never left behind
+    return f"{job.problem_name:15s} {job.algorithm_label:13s} {job.variant_label:18s} seed {job.seed}: best {result['best_training_fitness']}"
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("config", type=Path)
+    parser.add_argument("--workers", type=int, default=os.cpu_count())
+    parser.add_argument("--results", type=Path, default=Path("results"))
+    arguments = parser.parse_args()
+
+    all_jobs = load_experiment_jobs(arguments.config)
+    jobs_to_run = [(job, job.result_path(arguments.results)) for job in all_jobs
+                   if not job.result_path(arguments.results).exists()]
+    print(f"{len(all_jobs)} runs in {arguments.config}; {len(all_jobs) - len(jobs_to_run)} already done; "
+          f"running {len(jobs_to_run)} on {arguments.workers} workers", flush=True)
+
+    started_at = time.perf_counter()
+    with multiprocessing.Pool(arguments.workers) as pool:
+        for finished_count, message in enumerate(pool.imap_unordered(run_one_job, jobs_to_run), start=1):
+            elapsed = time.perf_counter() - started_at
+            print(f"[{finished_count}/{len(jobs_to_run)} {elapsed:6.0f}s] {message}", flush=True)
+```
+
+**Rejected.** Writing directly to the final result file or treating the skip-on-rerun check as a test of interruption during a write.
+
+**Validated.** In a temporary snapshot, reduced the smoke config to one Keijzer-6 GE-RND run, seed 1000, population 10, and one generation. Ran the same command twice with one worker and the same results directory.
+
+**Recorded results.**
+
+```text
+$ python experiments/run_experiment.py configs/review_resume.yaml --workers 1 --results review-results
+1 runs in configs/review_resume.yaml; 0 already done; running 1 on 1 workers
+[1/1      0s] keijzer6        GE-RND        default            seed 1000: best 2.716787068646266
+$ python experiments/run_experiment.py configs/review_resume.yaml --workers 1 --results review-results
+1 runs in configs/review_resume.yaml; 1 already done; running 0 on 1 workers
+```
+
 ### B11. Detect indirect grammar recursion
 
 **Source commit.** `805001d983d49a5f7757b62150bf257956c21956`
