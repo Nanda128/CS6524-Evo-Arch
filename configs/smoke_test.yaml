@@ -1,0 +1,24 @@
+# A tiny version of the main ablation (2 runs, small populations) to check that
+# everything works end to end in under a minute.
+experiment_name: smoke_test
+first_seed: 1000
+number_of_runs: 2
+problems: [keijzer6, vladislavleva4, santa_fe_ant, multiplexer11]
+
+algorithms:
+  - {label: GE-RND,  algorithm: grammatical_evolution, initialiser: rnd}
+  - {label: GE-RVD,  algorithm: grammatical_evolution, initialiser: rvd}
+  - {label: GE-SI,   algorithm: grammatical_evolution, initialiser: si}
+  - {label: GE-PTC2, algorithm: grammatical_evolution, initialiser: ptc2}
+  - {label: RandomSearch, algorithm: random_search, initialiser: ptc2}
+  - {label: HillClimber,  algorithm: hill_climber,  initialiser: ptc2}
+
+default_settings:
+  population_size: 50
+  generations: 5
+  hill_climber_restart_after_stagnant_evaluations: 100
+  initialiser_settings:
+    rnd:  {genome_length: 100}
+    rvd:  {genome_length: 100}
+    si:   {minimum_depth: 3, maximum_depth: 8, tail_ratio: 0.5}
+    ptc2: {minimum_size: 1, maximum_size: 60, maximum_depth: 8, tail_ratio: 0.5}
