@@ -396,6 +396,29 @@ A12([3, 4], [1, 2]) -> 0.0
 6 passed
 ```
 
+### B7. Verify the documented test count
+
+**Source commit.** `1e93aa3a1883ba3b84549c22d1ad3236d4b6e5eb`
+
+**Reconstruction tool and model.** OpenAI Codex (GPT-6.2 Sol)
+
+**Prompt.** The test report says 83 tests for this version. Can you check the actual commit? Running the current branch would give me a different number.
+
+**Output.** Export the named revision and run `python -m pytest -q tests` from its root. The recorded result for that snapshot is 83 passing tests.
+
+**Kept.** The historical `docs/test_report.md` reports 83 passing tests. The number applies to this snapshot and can change as new tests are added.
+
+**Rejected.** Using the current branch's test count to verify the historical report. The reported count applies to the named revision.
+
+**Validated.** Reran the entire test suite in a temporary export of this commit and reproduced the documented count.
+
+**Recorded results.**
+
+```text
+$ python -m pytest -q tests
+83 passed in 11.76s
+```
+
 ### B11. Detect indirect grammar recursion
 
 **Source commit.** `805001d983d49a5f7757b62150bf257956c21956`
