@@ -1,29 +1,6 @@
-# EvoMorph
+# GE-Init
 
-EvoMorph is a proposed 2D evolutionary robotics system that will co-evolve creature morphology and joint controllers for locomotion.
+GE-Init is a from-scratch Grammatical Evolution system comparing four initialisers (RND, RVD, SI and PTC2) across Keijzer-6, Vladislavleva-4, the Santa Fe ant and 11-multiplexer. 
+The planned evaluation uses 30 seeded runs per configuration under equal evaluation budgets, random-search and hill-climber baselines, and generation-zero diagnostics; statistical analysis uses Kruskal–Wallis, Wilcoxon comparisons against RND with Holm correction, and A12 effect sizes. 
 
-## Current status
-
-Initial research and design proposal only. No working evolutionary engine or physics simulation is claimed yet.
-
-## Research journal
-
-The LaTeX source is in `journal/main.tex`, with BibTeX references in `journal/references.bib`.
-
-Build locally using:
-
-```bash
-cd journal
-pdflatex main.tex
-bibtex main
-pdflatex main.tex
-pdflatex main.tex
-```
-
-## Research question
-
-Under an equal fitness-evaluation budget, does co-evolving virtual-creature morphology and joint-control parameters improve locomotion performance relative to evolving joint control alone with a fixed morphology?
-
-## Repository
-
-The project will include custom EA source code, tests, experiment scripts, presentation materials and a chronological research/design journal. Add the lecturer's GitHub account `@dearg` as a collaborator.
+The presentation reports 93 correctness tests and preliminary five-run Keijzer-6 pilots; the full ablation remains planned, with project details in the [research journal](journal/main.tex).
