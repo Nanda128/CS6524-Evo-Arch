@@ -1,0 +1,37 @@
+# Main ablation (slide 11): 4 initialisers x 4 problems x 30 seeded runs = 480 GE runs.
+# Every method uses the same seeds, grammar and evaluation budget.
+experiment_name: main_ablation
+first_seed: 1000          # seeds 1000..1029
+number_of_runs: 30
+problems: [keijzer6, vladislavleva4, santa_fe_ant, multiplexer11]
+
+algorithms:
+  - {label: GE-RND,  algorithm: grammatical_evolution, initialiser: rnd}
+  - {label: GE-RVD,  algorithm: grammatical_evolution, initialiser: rvd}
+  - {label: GE-SI,   algorithm: grammatical_evolution, initialiser: si}
+  - {label: GE-PTC2, algorithm: grammatical_evolution, initialiser: ptc2}
+
+# Defaults for every run (slide 8; after Nicolau, 2017, Table 2).
+default_settings: &defaults
+  population_size: 500
+  generations: 50
+  tournament_fraction: 0.01
+  crossover_probability: 0.5
+  mutation_rate: null            # null = 1 / used length, per codon
+  elitism_fraction: 0.01
+  codon_upper_bound: 65536
+  maximum_tree_depth: 30
+  initialiser_settings:
+    rnd:  {genome_length: 100}
+    rvd:  {genome_length: 100}
+    si:   {minimum_depth: 3, maximum_depth: 8, tail_ratio: 0.5}
+    ptc2: {minimum_size: 1, maximum_size: 60, maximum_depth: 8, tail_ratio: 0.5}
+
+# Per-problem changes, merged on top of the defaults.
+problem_settings_overrides:
+  vladislavleva4: {population_size: 1000}
+  multiplexer11:  {population_size: 1000}
+  santa_fe_ant:
+    problem_settings: {step_limit: 400}
+    initialiser_settings:
+      si: {minimum_depth: 4, maximum_depth: 8, tail_ratio: 0.5}   # slide 14, lesson 1

@@ -13,3 +13,6 @@ __pycache__/
 *.toc
 .DS_Store
 .idea
+results_smoke/
+reports_smoke/
+*.tmp

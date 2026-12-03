@@ -1,0 +1,6 @@
+# Santa Fe ant trail grammar (Koza, 1992), in the form commonly used in GE.
+# The program is run repeatedly until the time-step limit is reached.
+<code>      ::= <line> | <code> <line>
+<line>      ::= <condition> | <action>
+<condition> ::= if_food_ahead(<code>, <code>)
+<action>    ::= left() | right() | move()

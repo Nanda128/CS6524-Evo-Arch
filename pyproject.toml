@@ -1,0 +1,9 @@
+[project]
+name = "ge-init"
+version = "1.0.0"
+description = "GE-Init: a from-scratch Grammatical Evolution system for studying population initialisation"
+requires-python = ">=3.10"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

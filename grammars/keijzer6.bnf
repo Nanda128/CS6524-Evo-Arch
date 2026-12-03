@@ -1,0 +1,7 @@
+# Keijzer-6 symbolic regression grammar (one input variable, x).
+# Arithmetic is protected (see ge_init/problems/safe_math.py) so every program
+# returns a finite number or is given the worst fitness.
+<expr>  ::= (<expr> <op> <expr>) | pdiv(<expr>, <expr>) | <func>(<expr>) | <var>
+<op>    ::= + | - | *
+<func>  ::= psqrt | plog | square
+<var>   ::= x | 1.0
