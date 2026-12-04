@@ -457,6 +457,73 @@ separated = (0.1, 1.0)
 7 passed
 ```
 
+### B9. Reserve minimum expansions in PTC2
+
+**Source commit.** `9175dc854d83664328434227771babaad3e0264e`
+
+**Reconstruction tool and model.** OpenAI Codex (GPT-6.2 Sol)
+
+**Prompt.** PTC2 still overshoots some of the targt sizes. Counting an open node as one seems wrong if it needs another rule to finish. Can you fix the budget without taking away the depth cap?
+
+**Output.** Track the minimum expansions required for unfinished branches. When randomly selecting a branch, subtract its own minimum from that total and reserve the rest. Filter its depth-valid recursive productions by the remaining node budget. If none fit, prefer a fitting non-recursive production, then use the existing termination fallback. Add each new unfinished child's minimum to the reserve.
+
+**Kept.** The old size check counted each unfinished node once. This commit reserves the minimum expansions required for the other unfinished branches before choosing a production. The code prefers a recursive production within budget, then a fitting non-recursive production. The observed target matches below are specific to the tested grammar and seed. Other grammars may only admit some sizes.
+
+**Code excerpt from `ge_init/initialisation.py`.**
+
+```python
+def build_ptc2_tree(grammar, target_size, maximum_depth, rng):
+    """Nicolau's (2017, Sect. 3.3) refined PTC2.
+
+    Expand a randomly chosen open branch each step. A recursive production is chosen only if the
+    expansions used so far, its own minimum expansions and the minimum expansions every other open
+    branch still needs all fit within target_size; otherwise a random non-recursive production is
+    chosen (preferring ones that also fit, e.g. <var> -> x0 over <var> -> <const> when the budget is
+    spent; Nicolau's text does not say, and this keeps every tree within its target size). So the tree
+    grows towards its target size without overshooting it. Nicolau's PTC2 has no
+    depth limit; maximum_depth here is only the global safety cap (30 in every experiment).
+    """
+    root = DerivationNode(grammar.start_symbol, depth=1)
+    open_nodes = [root]
+    expansions_used = 0
+    expansions_still_needed = grammar.minimum_expansions_by_nonterminal[grammar.start_symbol]
+    while open_nodes:
+        node = take_random_open_node(open_nodes, rng)
+        expansions_still_needed -= grammar.minimum_expansions_by_nonterminal[node.nonterminal]
+        budget_for_this_branch = target_size - expansions_used - expansions_still_needed
+        remaining_depth = maximum_depth - node.depth + 1
+        productions = grammar.productions_for(node.nonterminal)
+        within_depth = grammar.productions_that_fit_depth(node.nonterminal, remaining_depth)
+        recursive_within_budget = [index for index in recursive_only(grammar, node.nonterminal, within_depth)
+                                   if productions[index].minimum_expansions_to_finish <= budget_for_this_branch]
+        non_recursive = [index for index in within_depth if not productions[index].is_recursive]
+        non_recursive_within_budget = [index for index in non_recursive
+                                       if productions[index].minimum_expansions_to_finish <= budget_for_this_branch]
+        candidates = (recursive_within_budget or non_recursive_within_budget or non_recursive
+                      or grammar.shallowest_productions(node.nonterminal))
+        new_open_nodes = expand_with_random_choice(node, candidates, grammar, rng)
+        expansions_used += 1
+        expansions_still_needed += sum(grammar.minimum_expansions_by_nonterminal[child.nonterminal]
+                                       for child in new_open_nodes)
+        open_nodes.extend(new_open_nodes)
+    return root
+```
+
+**Rejected.** Charging each unfinished branch exactly one node, and promising that all grammars can reach every target size.
+
+**Validated.** Ran the full `tests/test_initialisation.py` file. A second check used seed 3 to build 30 Multiplexer11 trees for each target, with depth capped at 30 and codons below 65,536. Each tree was encoded and mapped back. The check asserted that every mapping was valid and within both its node budget and depth cap. It also checked the grammar’s codon range at depth 5.
+
+**Recorded results.**
+
+```text
+codon_range = (2, 67)
+target=5, nodes=5..5, max_depth=5
+target=20, nodes=20..20, max_depth=9
+target=40, nodes=40..40, max_depth=13
+target=67, nodes=67..67, max_depth=13
+35 passed
+```
+
 ### B11. Detect indirect grammar recursion
 
 **Source commit.** `805001d983d49a5f7757b62150bf257956c21956`
