@@ -419,6 +419,44 @@ $ python -m pytest -q tests
 83 passed in 11.76s
 ```
 
+### B8. Handle the all-tied Mann–Whitney case
+
+**Source commit.** `61350c4bc1660b72e172d2b3d9b623eea41f4c31`
+
+**Reconstruction tool and model.** OpenAI Codex (GPT-6.2 Sol)
+
+**Prompt.** The rank test has a weird case when both groups are all the same value. Can you handle that in the helper and leave the normal two sided call there for everything else?
+
+**Output.** Pool the observations and check whether they all equal the first value. If so, return a p-value of 1.0 and neutral A12 of 0.5. Otherwise, compute two-sided Mann–Whitney U with SciPy and convert the first group's statistic to the minimisation effect size using `(pairs - U) / pairs`.
+
+**Kept.** The commit adds an early return for an input where every pooled value is equal. The return is a p-value of 1.0 and A12 of 0.5. Inputs with different values still go through the two-sided SciPy test and the A12 conversion.
+
+**Code excerpt from `ge_init/stats.py`.**
+
+```python
+def mann_whitney(first_values, second_values):
+    combined = np.concatenate([np.array(first_values, dtype=float), np.array(second_values, dtype=float)])
+    if np.all(combined == combined[0]):
+        # Every value tied: no evidence of a difference. SciPy would return a NaN p-value here.
+        return 1.0, 0.5
+    result = stats.mannwhitneyu(first_values, second_values, alternative="two-sided")
+    pairs = len(first_values) * len(second_values)
+    pairs_where_first_is_lower = pairs - float(result.statistic)
+    return float(result.pvalue), pairs_where_first_is_lower / pairs
+```
+
+**Rejected.** Treating a complete tie as missing, or assuming A12 = 1.0 implies a significant p-value.
+
+**Validated.** Ran the full `tests/test_statistics.py` file. Also evaluated `mann_whitney([5.0] * 10, [5.0] * 10)` to check both returned values and `mann_whitney([1, 2, 3], [4, 5, 6])` to exercise the other path. The separated example has A12 of 1.0 yet a two-sided p-value of 0.1 with only three observations per group.
+
+**Recorded results.**
+
+```text
+all_equal = (1.0, 0.5)
+separated = (0.1, 1.0)
+7 passed
+```
+
 ### B11. Detect indirect grammar recursion
 
 **Source commit.** `805001d983d49a5f7757b62150bf257956c21956`
