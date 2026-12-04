@@ -100,27 +100,39 @@ def take_random_open_node(open_nodes, rng):
 
 
 def build_ptc2_tree(grammar, target_size, maximum_depth, rng):
+    """Nicolau's (2017, Sect. 3.3) refined PTC2.
+
+    Expand a randomly chosen open branch each step. A recursive production is chosen only if the
+    expansions used so far, its own minimum expansions and the minimum expansions every other open
+    branch still needs all fit within target_size; otherwise a random non-recursive production is
+    chosen (preferring ones that also fit, e.g. <var> -> x0 over <var> -> <const> when the budget is
+    spent; Nicolau's text does not say, and this keeps every tree within its target size). So the tree
+    grows towards its target size without overshooting it. Nicolau's PTC2 has no
+    depth limit; maximum_depth here is only the global safety cap (30 in every experiment).
+    """
     root = DerivationNode(grammar.start_symbol, depth=1)
     open_nodes = [root]
-    nodes_expanded = 0
-    while open_nodes and nodes_expanded + len(open_nodes) < target_size:
-        node = take_random_open_node(open_nodes, rng)
-        remaining_depth = maximum_depth - node.depth + 1
-        fitting = grammar.productions_that_fit_depth(node.nonterminal, remaining_depth)
-        recursive_fitting = recursive_only(grammar, node.nonterminal, fitting)
-        if recursive_fitting:
-            candidates = recursive_fitting
-        elif fitting:
-            candidates = fitting
-        else:
-            candidates = grammar.shallowest_productions(node.nonterminal)
-        open_nodes.extend(expand_with_random_choice(node, candidates, grammar, rng))
-        nodes_expanded += 1
-
+    expansions_used = 0
+    expansions_still_needed = grammar.minimum_expansions_by_nonterminal[grammar.start_symbol]
     while open_nodes:
-        node = open_nodes.pop()
-        candidates = grammar.shallowest_productions(node.nonterminal)
-        open_nodes.extend(expand_with_random_choice(node, candidates, grammar, rng))
+        node = take_random_open_node(open_nodes, rng)
+        expansions_still_needed -= grammar.minimum_expansions_by_nonterminal[node.nonterminal]
+        budget_for_this_branch = target_size - expansions_used - expansions_still_needed
+        remaining_depth = maximum_depth - node.depth + 1
+        productions = grammar.productions_for(node.nonterminal)
+        within_depth = grammar.productions_that_fit_depth(node.nonterminal, remaining_depth)
+        recursive_within_budget = [index for index in recursive_only(grammar, node.nonterminal, within_depth)
+                                   if productions[index].minimum_expansions_to_finish <= budget_for_this_branch]
+        non_recursive = [index for index in within_depth if not productions[index].is_recursive]
+        non_recursive_within_budget = [index for index in non_recursive
+                                       if productions[index].minimum_expansions_to_finish <= budget_for_this_branch]
+        candidates = (recursive_within_budget or non_recursive_within_budget or non_recursive
+                      or grammar.shallowest_productions(node.nonterminal))
+        new_open_nodes = expand_with_random_choice(node, candidates, grammar, rng)
+        expansions_used += 1
+        expansions_still_needed += sum(grammar.minimum_expansions_by_nonterminal[child.nonterminal]
+                                       for child in new_open_nodes)
+        open_nodes.extend(new_open_nodes)
     return root
 
 

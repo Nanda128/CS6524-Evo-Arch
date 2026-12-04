@@ -1,8 +1,9 @@
-# Main ablation (slide 11): 4 initialisers x 4 problems x 30 seeded runs = 480 GE runs.
+# Main ablation (slide 11): 4 initialisers x 4 problems x 100 seeded runs = 1,600 GE runs.
 # Every method uses the same seeds, grammar and evaluation budget.
+# Run count, parameters and initialiser calibration follow Nicolau (2017), Tables 2, 3 and 11-12.
 experiment_name: main_ablation
-first_seed: 1000          # seeds 1000..1029
-number_of_runs: 30
+first_seed: 1000          # seeds 1000..1099
+number_of_runs: 100
 problems: [keijzer6, vladislavleva4, santa_fe_ant, multiplexer11]
 
 algorithms:
@@ -11,8 +12,8 @@ algorithms:
   - {label: GE-SI,   algorithm: grammatical_evolution, initialiser: si}
   - {label: GE-PTC2, algorithm: grammatical_evolution, initialiser: ptc2}
 
-# Defaults for every run (slide 8; after Nicolau, 2017, Table 2).
-default_settings: &defaults
+# Defaults for every run (slide 8; Nicolau, 2017, Table 2).
+default_settings:
   population_size: 500
   generations: 50
   tournament_fraction: 0.01
@@ -21,17 +22,41 @@ default_settings: &defaults
   elitism_fraction: 0.01
   codon_upper_bound: 65536
   maximum_tree_depth: 30
-  initialiser_settings:
-    rnd:  {genome_length: 100}
-    rvd:  {genome_length: 100}
-    si:   {minimum_depth: 3, maximum_depth: 8, tail_ratio: 0.5}
-    ptc2: {minimum_size: 1, maximum_size: 60, maximum_depth: 8, tail_ratio: 0.5}
 
-# Per-problem changes, merged on top of the defaults.
+# Initialisers are calibrated per grammar as in Nicolau (2017, Sect. 4 and Tables 3, 11-12): every
+# method samples the same range of program sizes. SI ramps from the grammar's minimum depth over
+# 3 levels (2 for Vladislavleva-4, as Nicolau did); RND/RVD genome length and PTC2's maximum size
+# both equal the most codons any tree within SI's maximum depth can use, and PTC2's minimum size
+# is the fewest. PTC2 has no depth limit of its own (only the global maximum_tree_depth), as in
+# Nicolau. The ant is not in Nicolau's study: it keeps SI depths 4-8 (slide 14, lesson 1).
+# Numbers in our depth units (Nicolau counts one more level). Multiplexer = Nicolau's Mux11-g2.
+# SI and PTC2 keep repeated programs, as in Nicolau's main experiments; rejecting them was a separate
+# variant (his SIVD/PTC2VD, Sect. 5.6) that did slightly worse. Only RVD removes duplicates.
 problem_settings_overrides:
-  vladislavleva4: {population_size: 1000}
-  multiplexer11:  {population_size: 1000}
+  keijzer6:
+    initialiser_settings:
+      rnd:  {genome_length: 30}
+      rvd:  {genome_length: 30}
+      si:   {minimum_depth: 2, maximum_depth: 5, tail_ratio: 0.5, reject_duplicate_phenotypes: false}
+      ptc2: {minimum_size: 2, maximum_size: 30, maximum_depth: 30, tail_ratio: 0.5, reject_duplicate_phenotypes: false}
+  vladislavleva4:
+    population_size: 1000
+    initialiser_settings:
+      rnd:  {genome_length: 14}
+      rvd:  {genome_length: 14}
+      si:   {minimum_depth: 2, maximum_depth: 4, tail_ratio: 0.5, reject_duplicate_phenotypes: false}
+      ptc2: {minimum_size: 2, maximum_size: 14, maximum_depth: 30, tail_ratio: 0.5, reject_duplicate_phenotypes: false}
   santa_fe_ant:
     problem_settings: {step_limit: 400}
     initialiser_settings:
-      si: {minimum_depth: 4, maximum_depth: 8, tail_ratio: 0.5}   # slide 14, lesson 1
+      rnd:  {genome_length: 51}
+      rvd:  {genome_length: 51}
+      si:   {minimum_depth: 4, maximum_depth: 8, tail_ratio: 0.5, reject_duplicate_phenotypes: false}
+      ptc2: {minimum_size: 3, maximum_size: 51, maximum_depth: 30, tail_ratio: 0.5, reject_duplicate_phenotypes: false}
+  multiplexer11:
+    population_size: 1000
+    initialiser_settings:
+      rnd:  {genome_length: 67}
+      rvd:  {genome_length: 67}
+      si:   {minimum_depth: 2, maximum_depth: 5, tail_ratio: 0.5, reject_duplicate_phenotypes: false}
+      ptc2: {minimum_size: 2, maximum_size: 67, maximum_depth: 30, tail_ratio: 0.5, reject_duplicate_phenotypes: false}

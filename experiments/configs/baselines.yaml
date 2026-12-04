@@ -1,8 +1,9 @@
 # Baselines (RQ4): random search and a hill climber at the same evaluation budget
-# as GE on each problem, with the same 30 seeds. Both sample programs with PTC2.
+# as GE on each problem, with the same 100 seeds. Both sample programs with PTC2,
+# calibrated per problem exactly as in main_ablation.yaml.
 experiment_name: baselines
 first_seed: 1000
-number_of_runs: 30
+number_of_runs: 100
 problems: [keijzer6, vladislavleva4, santa_fe_ant, multiplexer11]
 
 algorithms:
@@ -17,10 +18,20 @@ default_settings:
   codon_upper_bound: 65536
   maximum_tree_depth: 30
   hill_climber_restart_after_stagnant_evaluations: 2000
-  initialiser_settings:
-    ptc2: {minimum_size: 1, maximum_size: 60, maximum_depth: 8, tail_ratio: 0.5}
 
 problem_settings_overrides:
-  vladislavleva4: {population_size: 1000}
-  multiplexer11:  {population_size: 1000}
-  santa_fe_ant:   {problem_settings: {step_limit: 400}}
+  keijzer6:
+    initialiser_settings:
+      ptc2: {minimum_size: 2, maximum_size: 30, maximum_depth: 30, tail_ratio: 0.5, reject_duplicate_phenotypes: false}
+  vladislavleva4:
+    population_size: 1000
+    initialiser_settings:
+      ptc2: {minimum_size: 2, maximum_size: 14, maximum_depth: 30, tail_ratio: 0.5, reject_duplicate_phenotypes: false}
+  santa_fe_ant:
+    problem_settings: {step_limit: 400}
+    initialiser_settings:
+      ptc2: {minimum_size: 3, maximum_size: 51, maximum_depth: 30, tail_ratio: 0.5, reject_duplicate_phenotypes: false}
+  multiplexer11:
+    population_size: 1000
+    initialiser_settings:
+      ptc2: {minimum_size: 2, maximum_size: 67, maximum_depth: 30, tail_ratio: 0.5, reject_duplicate_phenotypes: false}

@@ -3,7 +3,8 @@
 GE-Init is a Grammatical Evolution (GE) system, written from scratch, that studies **how the initial
 population affects GE's search**. It compares four initialisers, RND, RVD, SI and PTC2, on four
 benchmarks: Keijzer-6, Vladislavleva-4, the Santa Fe ant and the 11-multiplexer. Every configuration
-gets 30 seeded runs under an equal evaluation budget. The study also includes random-search and
+gets 100 seeded runs under an equal evaluation budget, and the run count, parameters and per-grammar
+initialiser calibration all follow Nicolau (2017), so the results can be compared with his. The study also includes random-search and
 hill-climber baselines, generation-0 diagnostics, a parameter sensitivity study, and non-parametric
 statistics (Kruskal–Wallis, Mann–Whitney U with Holm correction, Vargha–Delaney A12).
 
@@ -96,7 +97,7 @@ pip install -r requirements.txt
 pytest
 ```
 
-All 98 tests should pass in a few seconds. The tests include the presentation's worked mapping example,
+All 105 tests should pass in a few seconds. The tests include the presentation's worked mapping example,
 round trips from SI/PTC2 trees to genomes, operator behaviour, budget accounting, reproducibility from
 a seed, known programs for every fitness function, and hand-computed statistics.
 
@@ -113,8 +114,8 @@ python -m experiments.analyse --results results_smoke --output reports_smoke \
 Full study, which reproduces every number in the test report:
 
 ```bash
-python -m experiments.run experiments/configs/main_ablation.yaml   # 480 GE runs
-python -m experiments.run experiments/configs/baselines.yaml       # 240 baseline runs
+python -m experiments.run experiments/configs/main_ablation.yaml   # 1,600 GE runs
+python -m experiments.run experiments/configs/baselines.yaml       # 800 baseline runs
 python -m experiments.run experiments/configs/sensitivity.yaml     # 600 GE runs
 python -m experiments.analyse                                       # tables + figures
 ```
@@ -126,8 +127,8 @@ without losing work.
 
 ### Reproducibility and seeds
 
-Each config sets `first_seed` and `number_of_runs`. All reported experiments use **seeds 1000–1029**,
-and every method uses the same seeds. A run's whole random stream comes from
+Each config sets `first_seed` and `number_of_runs`. The main ablation and the baselines use **seeds 1000–1099** (100 runs);
+the sensitivity study uses seeds 1000–1029 (30 runs). Every method uses the same seeds. A run's whole random stream comes from
 `numpy.random.default_rng(seed)`, so the same config and seed give the same run on the same library
 versions. The Vladislavleva-4 data set is drawn from its own fixed seed (`20091333`), so it is
 identical for every run. Each result file also stores the full settings it was run with.
@@ -147,7 +148,7 @@ An experiment is a YAML file in `experiments/configs/`:
 ```yaml
 experiment_name: main_ablation
 first_seed: 1000
-number_of_runs: 30
+number_of_runs: 100
 problems: [keijzer6, vladislavleva4, santa_fe_ant, multiplexer11]
 algorithms:
   - {label: GE-PTC2, algorithm: grammatical_evolution, initialiser: ptc2}
@@ -155,10 +156,11 @@ default_settings:            # any field of ge_init/config.py::RunSettings
   population_size: 500
   generations: 50
   crossover_probability: 0.5
-  initialiser_settings:
-    ptc2: {minimum_size: 1, maximum_size: 60, maximum_depth: 8, tail_ratio: 0.5}
 problem_settings_overrides:  # merged on top of the defaults, per problem
-  multiplexer11: {population_size: 1000}
+  multiplexer11:
+    population_size: 1000
+    initialiser_settings:    # calibrated per grammar (docs/design.md)
+      ptc2: {minimum_size: 2, maximum_size: 67, maximum_depth: 30, tail_ratio: 0.5}
   santa_fe_ant:  {problem_settings: {step_limit: 400}}
 parameter_variants:          # optional: one-at-a-time sensitivity variants
   - {label: "pc=0.9", settings: {crossover_probability: 0.9}}
