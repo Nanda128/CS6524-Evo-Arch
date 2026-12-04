@@ -102,7 +102,7 @@ The design follows the presentation (slides 7–11). Small changes: settings the
 are fixed above; the code is grouped as one module per component (`initialisation.py`, `operators.py`,
 `evolution.py`, `baselines.py`) instead of folders, and each problem's grammar sits next to its fitness code, which
 made it easier to read without changing behaviour; there are
-105 tests rather than the 93 on slide 11; to match Nicolau (2017), the initialisers are calibrated per grammar,
+106 tests rather than the 93 on slide 11; to match Nicolau (2017), the initialisers are calibrated per grammar,
 every configuration has 100 runs, PTC2 is his refined version and SI and PTC2 keep repeated programs (Assignment 01
 used one setting for all problems, 30 runs, a depth-limited PTC2 and duplicate rejection in SI and PTC2); the
 "Wilcoxon rank-sum" test is run as SciPy's Mann–Whitney U, which is the same test; and the hill

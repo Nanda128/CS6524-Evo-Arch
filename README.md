@@ -97,7 +97,7 @@ pip install -r requirements.txt
 pytest
 ```
 
-All 105 tests should pass in a few seconds. The tests include the presentation's worked mapping example,
+All 106 tests should pass in a few seconds. The tests include the presentation's worked mapping example,
 round trips from SI/PTC2 trees to genomes, operator behaviour, budget accounting, reproducibility from
 a seed, known programs for every fitness function, and hand-computed statistics.
 
@@ -120,7 +120,8 @@ python -m experiments.run experiments/configs/sensitivity.yaml     # 600 GE runs
 python -m experiments.analyse                                       # tables + figures
 ```
 
-On an 8-core machine the three experiments take roughly an hour in total. Use `--workers N` to
+On a 16-core desktop the main ablation took about 9 minutes and the baselines about 9 minutes
+(18 minutes for 2,400 runs); the sensitivity study (600 runs) was run separately. Use `--workers N` to
 choose the number of processes (default: all cores). The runner writes each run to its own file as
 soon as it finishes and skips runs that are already on disk, so you can stop it and restart it
 without losing work.

@@ -3,7 +3,7 @@ import math
 import numpy as np
 import pytest
 
-from experiments.analyse import format_number, format_p
+from experiments.analyse import format_number, format_p, improved_in_last_generations
 
 
 @pytest.mark.parametrize(
@@ -35,3 +35,12 @@ def test_format_number_uses_requested_precision():
 )
 def test_format_p(value, expected):
     assert format_p(value) == expected
+
+
+def test_improved_in_last_generations():
+    history = [{"best_fitness": value} for value in [5, 4, 3] + [2] * 11]
+    assert not improved_in_last_generations(history)  # flat for the last 10 generations
+    history[-1]["best_fitness"] = 1
+    assert improved_in_last_generations(history)
+    history[-11]["best_fitness"] = None  # no valid program yet counts as infinitely bad
+    assert improved_in_last_generations(history)

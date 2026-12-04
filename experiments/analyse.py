@@ -20,6 +20,7 @@ from ge_init.stats import (
     holm_adjusted_p_values,
     kruskal_wallis_p_value,
 )
+from ge_init.problems import create_problem
 
 PROBLEMS = ["keijzer6", "vladislavleva4", "santa_fe_ant", "multiplexer11"]
 TITLES = {
@@ -379,6 +380,63 @@ def plot_sensitivity(runs, folder):
     save_figure(figure, folder / "sensitivity.png")
 
 
+def as_fitness(value):
+    return math.inf if value is None else value
+
+
+def improved_in_last_generations(generation_history, window=10):
+    """True if the best fitness got better during the last `window` generations of the run."""
+    if len(generation_history) <= window:
+        return True
+    last = as_fitness(generation_history[-1]["best_fitness"])
+    earlier = as_fitness(generation_history[-1 - window]["best_fitness"])
+    return last < earlier
+
+
+def constant_predictor_rmse(problem_name):
+    """Training RMSE of always predicting the mean target: the score of a program that learnt nothing."""
+    targets = create_problem(problem_name).training_targets
+    return float(np.sqrt(np.mean((targets - targets.mean()) ** 2)))
+
+
+def run_outcomes_section(runs):
+    ablation = default_runs(runs, ["main_ablation"])
+    has_history = ablation["generation_history"].apply(lambda history: isinstance(history, list) and len(history) > 0)
+    ablation = ablation[has_history]  # GE runs only: the baselines record no generations
+    if ablation.empty:
+        return ""
+    rows, notes = [], []
+    for problem in problems_in(ablation):
+        problem_runs = ablation[ablation["problem"] == problem]
+        constant_rmse = constant_predictor_rmse(problem) if problem in REGRESSION_PROBLEMS else None
+        for method in in_display_order(problem_runs["method"].unique()):
+            method_runs = problem_runs[problem_runs["method"] == method]
+            still_improving = sum(improved_in_last_generations(h) for h in method_runs["generation_history"])
+            sizes = method_runs["best_derivation_tree_nodes"].dropna()
+            stuck = "–"
+            if constant_rmse is not None:
+                stuck_count = int((method_runs["best_training_fitness"] >= constant_rmse - 1e-4).sum())
+                stuck = f"{stuck_count}/{len(method_runs)}"
+            rows.append([problem, method, f"{still_improving}/{len(method_runs)}",
+                         f"{int(method_runs['success'].sum())}/{len(method_runs)}",
+                         format_number(sizes.median(), 3) if len(sizes) else "–", stuck])
+        if constant_rmse is not None:
+            note = f"* {problem}: constant predictor RMSE {constant_rmse:.4f}."
+            repeated = problem_runs["best_phenotype"].value_counts()
+            repeated = repeated[repeated > 1].head(3)  # programs that several runs ended on
+            if len(repeated):
+                note += " Best programs found by several runs: " + "; ".join(
+                    f"`{program}` ({count} runs)" for program, count in repeated.items()) + "."
+            notes.append(note)
+    header = ["Problem", "Method", "Improved in last 10 generations", "Solved",
+              "Best program size (median nodes)", "Stuck at constant predictor"]
+    return ("## 6. Convergence and run outcomes, main ablation\n\n"
+            "'Improved in last 10 generations' counts runs whose best fitness still got better between generation "
+            "40 and 50: runs that had not yet converged. 'Stuck at constant predictor' counts regression runs whose "
+            "best program does no better than always predicting the training mean.\n\n"
+            + markdown_table(rows, header) + "\n" + "\n".join(notes) + "\n")
+
+
 def main():
     parser = argparse.ArgumentParser(description="Build the results tables and figures from results/*.json.")
     parser.add_argument("--results", type=Path, default=Path("results"))
@@ -402,6 +460,7 @@ def main():
         baseline_tests_section(runs),
         generation_zero_section(runs),
         sensitivity_section(runs),
+        run_outcomes_section(runs),
     ]
     summary_text = "\n".join(section for section in sections if section)
     (args.output / "results_summary.md").write_text(summary_text, encoding="utf-8")
