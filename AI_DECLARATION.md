@@ -524,6 +524,53 @@ target=67, nodes=67..67, max_depth=13
 35 passed
 ```
 
+### B10. Implement convergence and mean-target baselines
+
+**Source commit.** `814b18160c5867720960afed62a82bdf47cd0fd4`
+
+**Reconstruction tool and model.** OpenAI Codex (GPT-6.2 Sol)
+
+**Prompt.** Can you add two small things to the analysis report? Say if best fitness has gone down in the last ten generations and show the rmse if we just predict a constant for the regression ones. Some of the history rows have missing fitness.
+
+**Output.** Compare the final best fitness with the value ten generations earlier using strict improvement for minimisation. Map missing fitness to infinity and retain the existing true convention for histories too short to compare. For regression, use the mean of the training targets as the constant and calculate its training RMSE.
+
+**Kept.** The convergence report adds a last-window improvement check and a mean-target baseline for regression. The improvement helper compares two best-fitness values and treats missing fitness as infinite. Histories with too few observations return true by convention. A reported true value in that case does not establish a measured decrease.
+
+**Code excerpt from `experiments/analyse.py`.**
+
+```python
+def as_fitness(value):
+    return math.inf if value is None else value
+
+def improved_in_last_generations(generation_history, window=10):
+    """True if the best fitness got better during the last `window` generations of the run."""
+    if len(generation_history) <= window:
+        return True
+    last = as_fitness(generation_history[-1]["best_fitness"])
+    earlier = as_fitness(generation_history[-1 - window]["best_fitness"])
+    return last < earlier
+
+def constant_predictor_rmse(problem_name):
+    """Training RMSE of always predicting the mean target: the score of a program that learnt nothing."""
+    targets = create_problem(problem_name).training_targets
+    return float(np.sqrt(np.mean((targets - targets.mean()) ** 2)))
+```
+
+**Rejected.** Counting equality as improvement or describing the fallback for a short history as a measured decrease.
+
+**Validated.** Ran the full `tests/test_analyse.py` file. A separate probe checked a flat ten-generation tail, a final drop from 2 to 1, an earlier missing value, and a short flat history. The constant predictor was evaluated directly on the Keijzer-6 training targets. These checks cover the helpers rather than regenerating the full ablation report.
+
+**Recorded results.**
+
+```text
+flat False
+late_improvement True
+missing_earlier True
+short_history True
+keijzer6 constant predictor RMSE = 0.8228
+15 passed
+```
+
 ### B11. Detect indirect grammar recursion
 
 **Source commit.** `805001d983d49a5f7757b62150bf257956c21956`
