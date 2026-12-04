@@ -1,18 +1,27 @@
+"""Run every job in an experiment config in parallel, skipping runs whose result file already exists.
+
+Usage: python -m experiments.run experiments/configs/smoke_test.yaml --results results_smoke
+"""
+
 import argparse
 import json
 import multiprocessing
 import os
-import sys
 import time
 from functools import lru_cache
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-
+from ge_init.baselines import run_hill_climber, run_random_search
 from ge_init.config import load_experiment_jobs
-from ge_init.engine import ALGORITHMS_BY_NAME
+from ge_init.evolution import run_grammatical_evolution
 from ge_init.grammar import load_grammar_file
 from ge_init.problems import create_problem
+
+ALGORITHMS_BY_NAME = {
+    "grammatical_evolution": run_grammatical_evolution,
+    "random_search": run_random_search,
+    "hill_climber": run_hill_climber,
+}
 
 
 @lru_cache(maxsize=None)

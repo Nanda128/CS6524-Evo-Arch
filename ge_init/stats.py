@@ -1,3 +1,5 @@
+"""Non-parametric statistics: descriptive stats, Kruskal-Wallis, Mann-Whitney U + Holm, Vargha-Delaney A12."""
+
 import math
 
 import numpy as np
@@ -29,6 +31,10 @@ def descriptive_statistics(values):
 
 
 def mann_whitney(first_values, second_values):
+    combined = np.concatenate([np.array(first_values, dtype=float), np.array(second_values, dtype=float)])
+    if np.all(combined == combined[0]):
+        # Every value tied: no evidence of a difference. SciPy would return a NaN p-value here.
+        return 1.0, 0.5
     result = stats.mannwhitneyu(first_values, second_values, alternative="two-sided")
     pairs = len(first_values) * len(second_values)
     pairs_where_first_is_lower = pairs - float(result.statistic)

@@ -1,3 +1,5 @@
+"""BNF grammar parsing, plus the minimum depth and recursion of every production (used by SI and PTC2)."""
+
 import math
 import re
 from dataclasses import dataclass

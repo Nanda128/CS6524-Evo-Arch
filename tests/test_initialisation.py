@@ -1,16 +1,16 @@
 import numpy as np
 import pytest
 
-from ge_init.derivation_tree import (
+from ge_init.grammar import load_grammar_file
+from ge_init.initialisation import (
     build_full_or_grow_tree,
     build_ptc2_tree,
+    create_initialiser,
     encode_tree_as_genome,
     random_codon_for_choice,
     tree_to_phenotype,
 )
-from ge_init.grammar import load_grammar_file
-from ge_init.mapper import map_genome_to_phenotype
-from ge_init.initialisers import create_initialiser
+from ge_init.mapping import map_genome_to_phenotype
 from ge_init.problems import PROBLEM_CLASSES_BY_NAME, create_problem
 
 CODON_UPPER_BOUND = 65_536

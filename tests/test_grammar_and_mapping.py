@@ -1,7 +1,7 @@
 import pytest
 
 from ge_init.grammar import parse_grammar_text
-from ge_init.mapper import map_genome_to_phenotype
+from ge_init.mapping import map_genome_to_phenotype
 
 PRESENTATION_TOY_GRAMMAR = """
 <e>  ::= <e><op><e> | x | 1

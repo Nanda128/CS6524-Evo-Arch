@@ -3,7 +3,7 @@ import math
 import numpy as np
 import pytest
 
-from experiments.analyse_results import format_number, format_p
+from experiments.analyse import format_number, format_p
 
 
 @pytest.mark.parametrize(

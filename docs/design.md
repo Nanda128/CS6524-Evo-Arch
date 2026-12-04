@@ -20,16 +20,16 @@ PyYAML handle maths, statistics, analysis, plots and configs. Results and analys
 
 ```mermaid
 flowchart LR
-    cfg[configs/*.yaml] --> config[config.py] --> runner[run_experiment.py]
-    bnf[grammars/*.bnf] --> grammar[grammar.py] --> mapper[mapper.py]
-    grammar --> tree[derivation_tree.py] --> init[initialisers.py]
-    mapper --> init
-    init --> engine[engine.py]
-    ops[operators.py] --> engine
-    problems[problems/] --> eval[evaluation.py] --> engine
+    cfg[experiments/configs/*.yaml] --> config[config.py] --> runner[experiments/run.py]
+    bnf[problems/*.bnf] --> grammar[grammar.py] --> mapping[mapping.py]
+    grammar --> init[initialisation.py]
+    mapping --> init
+    init --> evolution[evolution.py]
+    ops[operators.py] --> evolution
+    problems[problems/] --> eval[evaluation.py] --> evolution
     init --> base[baselines.py]
     eval --> base
-    runner --> engine & base --> json[(results/*.json)] --> analysis[analyse_results.py + stats.py]
+    runner --> evolution & base --> json[(results/*.json)] --> analysis[experiments/analyse.py + stats.py]
 ```
 
 ```mermaid
@@ -77,9 +77,10 @@ grammar). All randomness comes from one seeded NumPy generator, so a config and 
 ## Changes from Assignment 01
 
 The design follows the presentation (slides 7–11). Small changes: settings the slides did not give
-are fixed above; the code is grouped as one module per component (`initialisers.py`, `operators.py`,
-`baselines.py`) instead of folders, which made it easier to read without changing behaviour; there are
-84 tests rather than the 93 on slide 11, because some were merged into parametrised tests; the
+are fixed above; the code is grouped as one module per component (`initialisation.py`, `operators.py`,
+`evolution.py`, `baselines.py`) instead of folders, and each problem's grammar sits next to its fitness code, which
+made it easier to read without changing behaviour; there are
+98 tests rather than the 93 on slide 11; the
 "Wilcoxon rank-sum" test is run as SciPy's Mann–Whitney U, which is the same test; and the hill
 climber restarts after 2,000 evaluations without improvement, which the slides did not specify.
 

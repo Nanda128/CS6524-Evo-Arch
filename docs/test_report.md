@@ -72,14 +72,14 @@ published effort describes a different search setup. [Why Ants Are Hard](https:/
 
 ## 2. Correctness tests
 
-`pytest` runs 84 tests (all passing). They are grouped by component:
+`pytest` runs 98 tests (all passing). They are grouped by component:
 
 | File | What it shows |
 |---|---|
-| `tests/test_grammar_and_mapper.py` | Parser handles comments, continuation lines and spaces in terminals, and rejects bad grammars; minimum depths and recursion flags are right; the mapper reproduces the slide-3 example, marks codon exhaustion and over-deep trees as invalid, never wraps, and skips single-choice rules |
+| `tests/test_grammar_and_mapping.py` | Parser handles comments, continuation lines and spaces in terminals, and rejects bad grammars; minimum depths and recursion flags are right; the mapper reproduces the slide-3 example, marks codon exhaustion and over-deep trees as invalid, never wraps, and skips single-choice rules |
 | `tests/test_problems.py` | Every grammar loads; protected maths never fails; Keijzer-6 is the harmonic number on the right ranges; RMSE is computed correctly; the exact Vladislavleva-4 formula scores 0; the trail has 89 food pellets on 32×32; known ant programs score 86 and 89; Koza's solution solves at 600 steps but not 400; the perfect multiplexer scores 0 and simple programs score the hand-computed 1,024 and 896 |
-| `tests/test_initialisers.py` | Codon encoding selects the intended choice; **round trip** for full, grow and PTC2 on all four grammars; depth limits respected; full trees reach the maximum depth; PTC2 meets its target size; RND keeps invalid individuals; RVD/SI/PTC2 populations are valid and unique with the right tail length; SI gives up on uniqueness when the grammar is too small; initialisers are seed-reproducible |
-| `tests/test_operators_and_engine.py` | Tournament size and elite count follow slide 8; tournaments pick the best / are uniform at size 1 / reject invalid; crossover cuts only in used regions, conserves codons and leaves parents unchanged; mutation touches only the used region, keeps codons in range and averages one change per child; elites are the best; cache hits and invalid individuals count against the budget; GE and both baselines use exactly the budget; same seed gives the same run; elitism makes the best monotone; the reported best fitness matches rescoring the best program |
+| `tests/test_initialisation.py` | Codon encoding selects the intended choice; **round trip** for full, grow and PTC2 on all four grammars; depth limits respected; full trees reach the maximum depth; PTC2 meets its target size; RND keeps invalid individuals; RVD/SI/PTC2 populations are valid and unique with the right tail length; SI gives up on uniqueness when the grammar is too small; initialisers are seed-reproducible |
+| `tests/test_operators_and_evolution.py` | Tournament size and elite count follow slide 8; tournaments pick the best / are uniform at size 1 / reject invalid; crossover cuts only in used regions, conserves codons and leaves parents unchanged; mutation touches only the used region, keeps codons in range and averages one change per child; elites are the best; cache hits and invalid individuals count against the budget; GE and both baselines use exactly the budget; same seed gives the same run; elitism makes the best monotone; the reported best fitness matches rescoring the best program |
 | `tests/test_statistics.py` | A12 (including a check that the SciPy-based A12 equals counting every pair), its magnitude labels, Holm correction and descriptive statistics against hand-computed values |
 
 ---
@@ -87,15 +87,15 @@ published effort describes a different search setup. [Why Ants Are Hard](https:/
 ## 3. Experimental setup
 
 * **Main ablation:** 4 initialisers × 4 problems × 30 runs (seeds 1000–1029), same seeds, grammars
-  and evaluation budget for every method (`configs/main_ablation.yaml`).
-* **Baselines:** random search and hill climber, 30 runs per problem, same budget (`configs/baselines.yaml`).
+  and evaluation budget for every method (`experiments/configs/main_ablation.yaml`).
+* **Baselines:** random search and hill climber, 30 runs per problem, same budget (`experiments/configs/baselines.yaml`).
 * **Sensitivity:** GE-RVD on Keijzer-6 and the Santa Fe ant, one parameter changed at a time, 30 runs per
-  variant (`configs/sensitivity.yaml`).
+  variant (`experiments/configs/sensitivity.yaml`).
 * **Budget:** 25,250 evaluations (population 500) or 50,500 (population 1,000; Vladislavleva-4 and
   11-multiplexer). Cache hits count.
 
 Run summaries and convergence figures are generated from the recorded runs using
-`experiments/analyse_results.py`.
+`experiments/analyse.py`.
 
 All tables below come from `reports/results_summary.md` (1,320 runs) and the figures in
 `reports/figures/`. Fitness is minimised everywhere. "Significant" always means Holm-adjusted
@@ -219,8 +219,8 @@ ahead of RND and RVD, which tied. We see the same pattern: SI and PTC2 are signi
 RND, and RVD is no better than RND. Over all his problems PTC2 had the best mean rank (1.881); in our
 study PTC2 is the only initialiser significantly better than RND on three problems out of four.
 Where we differ is RVD: Nicolau ranked it third overall (3.369, better than SI's 4.250), whereas in
-our runs it never beat RND. His results come from 100 runs and up to 100 generations, so smaller
-effects were detectable for him than for us.
+our runs it never beat RND. His results come from 100 runs (against our 30), and his ranks allow up to 100 generations to reach
+the reference score, so smaller effects were detectable for him than for us.
 
 **Santa Fe ant.** Ryan and Azad (2003) found random initialisation best on the ant; we do not (§4.2,
 H2). Langdon and Poli (1998) found that other search methods do little better than random search on
@@ -228,10 +228,19 @@ the ant; our baseline comparison agrees (§4.2, H4).
 
 **Limits of these comparisons.** (1) Our grammars are written for this project and are not identical
 to Nicolau's numbered grammars (g1, g3), so absolute fitness values are not directly comparable.
-(2) We run 30 runs and 50 generations against Nicolau's 100 runs tracked to generation 100. (3) We
+(2) Our runs match Nicolau's main setup of 50 generations, but we use 30 runs instead of 100, and we
+did not repeat his extension to 100 generations (his §5.3), which measures how long the other methods take
+to catch up with the best one. Several of our convergence curves (ant, multiplexer, Keijzer-6) are still
+falling at generation 50, so our results describe a fixed 50-generation budget, not final performance. (3) We
 report final best fitness with rank tests; Nicolau reports ranks by generations-to-reference-score,
 so we compare orderings rather than numbers. (4) Our Santa Fe setup (400 steps, generational,
 tournament) differs from Ryan and Azad's Chorus system and from Langdon and Poli's 600 steps.
+(5) Nicolau calibrated each initialiser to the grammar so that all methods sample the same
+range of program sizes (e.g. for Keijzer6-g1: 15-codon RND/RVD genomes, SI depths 2–5, PTC2 1–15
+expansions). We used one setting per method for every problem (100 codons; depths 3–8; 1–60
+expansions), so our methods start from different program sizes (Keijzer-6 means: 7.1, 18.1, 25.7 and
+38.0 nodes for RND, RVD, SI and PTC2; §4.3). Part of each method's effect may therefore be an effect of
+starting size.
 
 ---
 
@@ -265,7 +274,7 @@ tournament) differs from Ryan and Azad's Chorus system and from Langdon and Poli
   as not significant. Effect sizes are reported alongside p-values for this reason.
 * **Settings not tuned per method.** All initialisers share one set of evolutionary parameters. A
   method could do better with its own tuning; §4.4 shows the defaults are not optimal for the ant.
-* **Implementation correctness.** Mitigated by 84 unit tests, including the round trip that checks
+* **Implementation correctness.** Mitigated by 98 unit tests, including the round trip that checks
   every SI and PTC2 genome maps back to the exact tree it encodes.
 * **Floating-point reproducibility across platforms.** See the README: exact runs reproduce on the
   same platform and library versions; on another platform regression runs can diverge after a

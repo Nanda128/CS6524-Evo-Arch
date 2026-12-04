@@ -1,3 +1,5 @@
+"""Run settings (every parameter and its default) and the expansion of a YAML config into seeded run jobs."""
+
 import copy
 import re
 from dataclasses import dataclass, field, fields
@@ -5,7 +7,11 @@ from pathlib import Path
 
 import yaml
 
-from ge_init.operators import elite_count_from_fraction
+
+def elite_count_from_fraction(population_size, elitism_fraction):
+    if elitism_fraction <= 0:
+        return 0
+    return max(1, round(population_size * elitism_fraction))
 
 
 @dataclass

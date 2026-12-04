@@ -1,3 +1,6 @@
+"""Variation and selection: tournament selection, effective one-point crossover, int-flip mutation, elitism."""
+
+
 def tournament_size_from_fraction(population_size, tournament_fraction):
     return max(1, round(population_size * tournament_fraction))
 
@@ -38,12 +41,6 @@ def integer_flip_mutation(genome, used_codons, mutation_rate, codon_upper_bound,
     for position in positions_to_mutate:
         child[position] = int(rng.integers(0, codon_upper_bound))
     return child
-
-
-def elite_count_from_fraction(population_size, elitism_fraction):
-    if elitism_fraction <= 0:
-        return 0
-    return max(1, round(population_size * elitism_fraction))
 
 
 def select_elites(population, elite_count):

@@ -3,13 +3,13 @@ import math
 import numpy as np
 import pytest
 
-from ge_init.engine import ALGORITHMS_BY_NAME
+from experiments.run import ALGORITHMS_BY_NAME
+from ge_init.config import RunSettings, elite_count_from_fraction
 from ge_init.evaluation import FitnessEvaluator
 from ge_init.grammar import load_grammar_file
-from ge_init.individual import Individual
+from ge_init.mapping import Individual
 from ge_init.operators import (
     effective_one_point_crossover,
-    elite_count_from_fraction,
     integer_flip_mutation,
     mutation_rate_for,
     select_elites,
@@ -17,7 +17,6 @@ from ge_init.operators import (
     tournament_size_from_fraction,
 )
 from ge_init.problems import create_problem
-from ge_init.config import RunSettings
 
 SMALL_INITIALISER_SETTINGS = {
     "rnd": {"genome_length": 60},

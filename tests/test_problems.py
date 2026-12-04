@@ -5,9 +5,8 @@ import pytest
 
 from ge_init.grammar import load_grammar_file
 from ge_init.problems import PROBLEM_CLASSES_BY_NAME, create_problem
-from ge_init.problems.safe_math import pdiv, plog, psqrt
 from ge_init.problems.santa_fe_ant import parse_ant_program
-from ge_init.problems.symbolic_regression import keijzer6_target_function
+from ge_init.problems.symbolic_regression import keijzer6_target_function, pdiv, plog, psqrt
 
 KOZA_SANTA_FE_SOLUTION = (
     "if_food_ahead(move(), left() if_food_ahead(move(), right()) right() left() right() "

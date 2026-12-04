@@ -9,38 +9,71 @@ statistics (Kruskal–Wallis, Mann–Whitney U with Holm correction, Vargha–De
 
 * Design documentation: [docs/design.md](docs/design.md) (architecture, operators, parameters, changes from Assignment 01)
 * Test report: [docs/test_report.md](docs/test_report.md) (literature, results, analysis)
-* Research journal: [journal/main.tex](journal/main.tex)
+* Research journal: [docs/journal/main.tex](docs/journal/main.tex)
+* Presentation: [docs/presentation/](docs/presentation/)
+
+## Quick demo
+
+```bash
+python demo.py
+```
+
+This takes a few seconds. It maps the presentation's genome `[6, 4, 3, 7]` to `x+x` step by step,
+compares generation 0 under RND, RVD, SI and PTC2 on Keijzer-6, and then runs a small GE run.
 
 ## Project structure
 
 ```
-ge_init/                    the GE system (no EA frameworks used)
-  grammar.py                BNF parser; minimum depths and recursion per production
-  mapper.py                 genotype-to-phenotype mapping (mod rule, wrapping off)
-  individual.py             the Individual record
-  derivation_tree.py        full/grow and PTC2 tree builders; tree -> genome encoding
-  initialisers.py           RND, RVD, SI, PTC2
-  operators.py              tournament selection, effective one-point crossover,
-                            int-flip mutation, elitism
-  evaluation.py             fitness cache + evaluation budget counter
-  run_record.py             population statistics and the JSON record of each run
-  engine.py                 the generational GE loop (+ ALGORITHMS_BY_NAME)
-  baselines.py              random search, hill climber
-  problems/                 Keijzer-6, Vladislavleva-4, Santa Fe ant, 11-multiplexer
-  config.py                 RunSettings (all parameters + defaults); YAML -> seeded run jobs
-  stats.py                  descriptive statistics and significance tests (SciPy, statsmodels)
-grammars/                   one BNF grammar per problem
-data/santa_fe_trail.txt     the Santa Fe trail (89 food pellets, 32 x 32)
-configs/                    experiment configs (main ablation, baselines, sensitivity, smoke test)
+demo.py                       live demo (see above)
+ge_init/                      the GE system (no EA frameworks used)
+  grammar.py                  BNF parser; minimum depth and recursion of every production
+  mapping.py                  genome -> program (mod rule, wrapping off) and the Individual record
+  initialisation.py           derivation-tree builders, then the four initialisers: RND, RVD, SI, PTC2
+  operators.py                tournament selection, effective one-point crossover, int-flip mutation, elitism
+  evolution.py                the generational GE loop
+  baselines.py                random search and hill climber, at the same budget
+  evaluation.py               fitness cache, evaluation-budget counter, run record (JSON)
+  config.py                   RunSettings (every parameter and its default); YAML -> seeded run jobs
+  stats.py                    descriptive statistics and significance tests (SciPy, statsmodels)
+  problems/                   one benchmark = fitness code + .bnf grammar (+ data) side by side
+    symbolic_regression.py    Keijzer-6, Vladislavleva-4, protected maths   keijzer6.bnf, vladislavleva4.bnf
+    santa_fe_ant.py           Santa Fe ant                                  santa_fe_ant.bnf, santa_fe_trail.txt
+    multiplexer.py            11-multiplexer                                multiplexer11.bnf
 experiments/
-  run_experiment.py         runs a config in parallel; resumable
-  analyse_results.py        tables (reports/results_summary.md) and figures (reports/figures/)
-tests/                      pytest correctness tests
-results/                    raw JSON result per run (created by the runner)
-reports/                    generated tables and figures
-docs/                       design documentation and test report
-journal/                    research and design journal (separate assessment)
+  configs/                    experiment configs (main ablation, baselines, sensitivity, smoke test)
+  run.py                      runs a config in parallel; resumable
+  analyse.py                  tables (reports/results_summary.md) and figures (reports/figures/)
+tests/                        pytest correctness tests, one file per module
+reports/                      generated tables and figures
+results/                      raw JSON result per run (created by the runner, not committed)
+docs/                         design document, test report, research journal, presentation
 ```
+
+## How to read the code
+
+Read the files in the order one run happens. Each step only depends on the ones before it.
+
+1. `ge_init/grammar.py`: how a `.bnf` file becomes rules, and which rules are recursive or shallow.
+2. `ge_init/mapping.py`: how a list of integers becomes a program (`codon % number_of_choices`).
+3. `ge_init/initialisation.py`: the research question. How each method builds generation 0.
+4. `ge_init/operators.py`: selection, crossover and mutation.
+5. `ge_init/evolution.py`: the loop that puts it all together (about 80 lines).
+6. `ge_init/evaluation.py`: how runs are kept fair (cache hits and invalid individuals still use budget).
+7. `ge_init/problems/`: the four fitness functions and their grammars.
+8. `ge_init/baselines.py`, then `experiments/run.py` and `experiments/analyse.py`.
+
+Where to find the design decisions you are most likely to be asked about:
+
+| Question | Answer | Where |
+|---|---|---|
+| Does a rule with one option use a codon? | No, codons are only read when there is a real choice | `mapping.py`, `map_genome_to_phenotype` |
+| What happens when codons run out? | No wrapping: the individual is invalid and gets infinite fitness | `mapping.py`, `evaluation.py` |
+| How do SI/PTC2 trees become genomes? | Each choice gets a random codon `c` with `c % n == choice`, then a random tail | `initialisation.py`, `random_codon_for_choice` |
+| What if RVD cannot find distinct programs? | It stops rejecting after 100 attempts per individual and records it | `initialisation.py`, `Initialiser.create_population` |
+| Is caching unfair to methods with duplicates? | No, every cache hit still counts as an evaluation | `evaluation.py`, `FitnessEvaluator.evaluate` |
+| Why "effective" crossover? | Cut points are only chosen in the used part of each genome | `operators.py` |
+| How is the budget set? | population + generations x (population - elites), the same for every method | `config.py`, `RunSettings.evaluation_budget` |
+| What do the baselines sample from? | The configured initialiser (duplicates allowed) | `baselines.py` |
 
 ## Requirements
 
@@ -63,7 +96,7 @@ pip install -r requirements.txt
 pytest
 ```
 
-All 84 tests should pass in a few seconds. The tests include the presentation's worked mapping example,
+All 98 tests should pass in a few seconds. The tests include the presentation's worked mapping example,
 round trips from SI/PTC2 trees to genomes, operator behaviour, budget accounting, reproducibility from
 a seed, known programs for every fitness function, and hand-computed statistics.
 
@@ -72,18 +105,18 @@ a seed, known programs for every fitness function, and hand-computed statistics.
 Quick end-to-end check (48 tiny runs, a few seconds):
 
 ```bash
-python experiments/run_experiment.py configs/smoke_test.yaml --results results_smoke
-python experiments/analyse_results.py --results results_smoke --output reports_smoke \
+python -m experiments.run experiments/configs/smoke_test.yaml --results results_smoke
+python -m experiments.analyse --results results_smoke --output reports_smoke \
        --treat-experiment-as smoke_test main_ablation
 ```
 
 Full study, which reproduces every number in the test report:
 
 ```bash
-python experiments/run_experiment.py configs/main_ablation.yaml   # 480 GE runs
-python experiments/run_experiment.py configs/baselines.yaml       # 240 baseline runs
-python experiments/run_experiment.py configs/sensitivity.yaml     # 600 GE runs
-python experiments/analyse_results.py                              # tables + figures
+python -m experiments.run experiments/configs/main_ablation.yaml   # 480 GE runs
+python -m experiments.run experiments/configs/baselines.yaml       # 240 baseline runs
+python -m experiments.run experiments/configs/sensitivity.yaml     # 600 GE runs
+python -m experiments.analyse                                       # tables + figures
 ```
 
 On an 8-core machine the three experiments take roughly an hour in total. Use `--workers N` to
@@ -109,7 +142,7 @@ reproducible; the raw JSON in `results/` is the exact record of the runs we repo
 
 ## Configuration
 
-An experiment is a YAML file in `configs/`:
+An experiment is a YAML file in `experiments/configs/`:
 
 ```yaml
 experiment_name: main_ablation
@@ -135,7 +168,7 @@ parameter_variants:          # optional: one-at-a-time sensitivity variants
 * `initialiser` is `rnd`, `rvd`, `si` or `ptc2`. For the baselines, it is the sampler used to create programs.
 * Every parameter and its default value is defined in `RunSettings` in `ge_init/config.py`. Their rationale is in the "Parameter settings" section of `docs/design.md`.
 
-**Adding a problem:** write `grammars/<name>.bnf`, subclass `ge_init.problems.base_problem.Problem`
+**Adding a problem:** write `ge_init/problems/<name>.bnf`, subclass `ge_init.problems.base_problem.Problem`
 with a `training_fitness(phenotype) -> float` method (lower is better), and register the class in
 `ge_init/problems/__init__.py`.
 
