@@ -9,6 +9,7 @@ hill-climber baselines, generation-0 diagnostics, a parameter sensitivity study,
 statistics (Kruskal–Wallis, Mann–Whitney U with Holm correction, Vargha–Delaney A12).
 
 * Design documentation: [docs/design.md](docs/design.md) (architecture, operators, parameters, changes from Assignment 01)
+* AI usage declaration: [design documentation appendix](docs/design.md#appendix-ai-usage-declaration)
 * Test report: [docs/test_report.md](docs/test_report.md) (literature, results, analysis)
 * Research journal: [docs/journal/main.tex](docs/journal/main.tex)
 * Presentation: [docs/presentation/](docs/presentation/)

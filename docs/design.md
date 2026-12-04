@@ -143,3 +143,958 @@ climber restarts after 2,000 evaluations without improvement, which the slides d
   (2), pp. 333–349. doi:10.1109/TEVC.2008.926486
 - White, D.R. et al. (2013) 'Better GP benchmarks: community survey results and proposals', *Genetic Programming and
   Evolvable Machines*, 14, pp. 3–29. doi:10.1007/s10710-012-9177-2
+
+## Appendix: AI usage declaration
+
+### Part A. Tools, contributors and scope
+
+| Contributor | Tool and model | Purpose and extent |
+| --- | --- | --- |
+| Daniel Moody | OpenAI Codex (GPT-6.2 Sol) | The available session records cover preparation of this declaration in Daniel's local checkout. Codex drafted the 21 entries below from repository evidence, covering nine implementation or refinement cases and twelve validation or reporting cases. The extent of any AI use while writing the original project code is unverified. |
+| Nandakishore Vinayakrishnan | Unverified | The repository identifies Nandakishore as a contributor. The available records do not establish which tools or models he used or how much of his work was assisted. |
+
+### Part B. Implementation and validation record
+
+**Prompt and output provenance.** The Prompt and Output fields are reconstructions based on the cited commits. Original prompts and AI responses for those implementation and validation tasks are unavailable. The Kept and Rejected fields describe design choices supported or ruled out by the code and checks. They do not establish which suggestions either contributor accepted or rejected during an AI session. The source excerpts are committed code, and the Recorded results fields summarise the documented checks.
+
+**Paths.** All source and test paths are relative to the cited commit. The following files have since moved.
+
+| Path in the cited commit | Current path |
+| --- | --- |
+| `ge_init/mapper.py` | [`ge_init/mapping.py`](../ge_init/mapping.py) |
+| `ge_init/engine.py` | [`ge_init/evolution.py`](../ge_init/evolution.py) |
+| `ge_init/analysis/statistics.py` | [`ge_init/stats.py`](../ge_init/stats.py) |
+| `experiments/run_experiment.py` | [`experiments/run.py`](../experiments/run.py) |
+| `tests/test_grammar_and_mapper.py` | [`tests/test_grammar_and_mapping.py`](../tests/test_grammar_and_mapping.py) |
+| `tests/test_initialisers.py` | [`tests/test_initialisation.py`](../tests/test_initialisation.py) |
+| `tests/test_operators_and_engine.py` | [`tests/test_operators_and_evolution.py`](../tests/test_operators_and_evolution.py) |
+
+### B1. Implement leftmost genome mapping
+
+**Source commit.** `805001d983d49a5f7757b62150bf257956c21956`
+
+**Reconstruction tool and model.** OpenAI Codex (GPT-6.2 Sol)
+
+**Prompt.** Can you write the genome mapper? It needs to expand the leftmost symbol first. Only use up a codon when the BNF rule actually has a choice. If the genome runs out halfway through, bail out instead of wrapping. Keep track of depth and how many codons we actualy used.
+
+**Output.** Use a stack for pending symbols and push the selected production's children in reverse order. Copy terminals straight to the output. For a nonterminal, pick the sole production directly or index the alternatives using `codon % len(productions)`. Return an invalid mapping if a choice needs a missing codon or a nonterminal exceeds the depth limit. Return the joined terminals and the counters once the stack is empty.
+
+**Kept.** The mapper consumes a codon only at a production choice. It uses the codon modulo the number of choices and stops when the derivation is complete. Keeping the unused-tail example makes the difference between genome length and used codons visible.
+
+**Code excerpt from `ge_init/mapper.py`.**
+
+```python
+def map_genome_to_phenotype(
+    genome: Sequence[int],
+    grammar: Grammar,
+    maximum_tree_depth: int | None = None,
+) -> MappingResult:
+    """Map a list of integer codons to a program using left-most derivation."""
+    output_fragments: list[str] = []
+    # Stack of (symbol text, is_nonterminal, depth). The top of the stack is the left-most
+    # unexpanded symbol, so children are pushed in reverse order.
+    symbols_still_to_expand: list[tuple[str, bool, int]] = [(grammar.start_symbol, True, 1)]
+    next_codon_index = 0
+    deepest_level_reached = 0
+    nonterminals_expanded = 0
+
+    while symbols_still_to_expand:
+        symbol_text, is_nonterminal, depth = symbols_still_to_expand.pop()
+        if not is_nonterminal:
+            output_fragments.append(symbol_text)
+            continue
+
+        if maximum_tree_depth is not None and depth > maximum_tree_depth:
+            return _invalid_result(genome, deepest_level_reached, nonterminals_expanded)
+
+        productions = grammar.productions_by_nonterminal[symbol_text]
+        if len(productions) == 1:
+            chosen_production = productions[0]
+        else:
+            if next_codon_index >= len(genome):
+                return _invalid_result(genome, deepest_level_reached, nonterminals_expanded)
+            chosen_production = productions[genome[next_codon_index] % len(productions)]
+            next_codon_index += 1
+
+        nonterminals_expanded += 1
+        if nonterminals_expanded > MAXIMUM_EXPANSIONS_WITHOUT_CODONS + len(genome):
+            return _invalid_result(genome, deepest_level_reached, nonterminals_expanded)
+        deepest_level_reached = max(deepest_level_reached, depth)
+
+        for child in reversed(chosen_production.symbols):
+            symbols_still_to_expand.append((child.text, child.is_nonterminal, depth + 1))
+
+    return MappingResult(
+        phenotype="".join(output_fragments),
+        is_valid=True,
+        used_codons=next_codon_index,
+        derivation_tree_depth=deepest_level_reached,
+        derivation_tree_nodes=nonterminals_expanded,
+    )
+```
+
+**Rejected.** Wrapping depleted genomes, charging forced expansions a codon, and counting the unused tail as consumed. Each changes the mapping or its reported statistics.
+
+**Validated.** Ran the full `tests/test_grammar_and_mapper.py` file. The worked example checks four used codons, four nonterminal expansions, and depth two. The tail test appends two unused codons.
+
+**Recorded results.**
+
+```text
+[6, 4, 3, 7] -> x+x (4 codons used)
+[6, 4, 3, 7, 99, 98] -> x+x (4 codons used)
+14 passed
+```
+
+### B2. Implement Santa Fe ant fitness
+
+**Source commit.** `b0f0330d140451e60d158ef6c296a252f75df572`
+
+**Reconstruction tool and model.** OpenAI Codex (GPT-6.2 Sol)
+
+**Prompt.** Can you put together the ant fitness function for this trail? The ant starts at the top left facing east. Moves and turns each use up a step, and the grid wraps around. Start from the same trail each time. We're minimising so I need food still on the trail as the score.
+
+**Output.** Keep a fresh set of food cells for each evaluation. Wrap the row and column in `cell_ahead()` and consume a step in `perform()`, including on a turn. Run the parsed instructions repeatedly until the food or step budget runs out. Break if a pass uses no steps, then return the starting pellet count minus the amount eaten.
+
+**Kept.** The benchmark scores pellets left uneaten. The trail has 89 pellets. A move-only program leaves 86 and a turn-only program leaves all 89. The description retains the score as recorded and gives the pellets eaten separately.
+
+**Implementation excerpt from `ge_init/problems/santa_fe_ant.py`.**
+
+```python
+    def training_fitness(self, phenotype: str) -> float:
+        instructions = parse_ant_program(phenotype)
+        simulation = AntSimulation(self.food_cells, self.grid_rows, self.grid_columns, self.step_limit)
+        # Every grammar-generated program contains at least one action on every path,
+        # so each pass through the program uses at least one step and the loop ends.
+        while not simulation.is_finished():
+            steps_left_before_this_pass = simulation.steps_left
+            simulation.run_instructions(instructions)
+            if simulation.steps_left == steps_left_before_this_pass:
+                break  # defensive: a program with no actions would otherwise loop forever
+        return float(len(self.food_cells) - simulation.food_eaten)
+```
+
+**Code excerpt from `tests/test_problems.py`.**
+
+```python
+def test_ant_that_only_moves_eats_the_three_pellets_in_its_row():
+    assert create_problem("santa_fe_ant").training_fitness("move()") == 86.0
+
+def test_ant_that_only_turns_eats_nothing():
+    assert create_problem("santa_fe_ant").training_fitness("left()") == 89.0
+```
+
+**Rejected.** Returning the number eaten as a minimisation score, or allowing an empty program to repeat without spending any steps.
+
+**Validated.** Ran the full `tests/test_problems.py` file. The two examples use complete benchmark programs and test their exact training fitness.
+
+**Recorded results.**
+
+```text
+move(): 86.0 left uneaten (3 eaten)
+left(): 89.0 left uneaten (0 eaten)
+17 passed
+```
+
+### B3. Implement tree initialisation and genome encoding
+
+**Source commit.** `b39dafbf0f9618e6ad2de808736450424dee125f`
+
+**Reconstruction tool and model.** OpenAI Codex (GPT-6.2 Sol)
+
+**Prompt.** I need the tree builders to work with the same mapper as the random initialisers. Can we build the tree first and then turn it into codons? For full vs grow keep the depth rules separate. Also check that nothing changes after mapping the genome back.
+
+**Output.** Build grammar derivation trees using full, grow, or PTC2 and then encode the chosen productions in leftmost expansion order. For a rule with multiple alternatives, use a codon whose remainder equals the chosen production index. Skip forced productions. Feed the encoded genome into the same mapper and compare the resulting phenotype with the tree's terminal text.
+
+**Kept.** Full initialisation reached each requested depth from 3 to 8 in the multiplexer example. Depth equality applies to the full case here. Phenotype equivalence was checked separately for full, grow and PTC2 after encoding each generated tree as a genome.
+
+**Code excerpt from `tests/test_initialisers.py`.**
+
+```python
+def test_full_method_reaches_the_maximum_depth():
+    grammar = ALL_GRAMMARS["multiplexer11"]
+    rng = np.random.default_rng(2)
+    for maximum_depth in range(3, 9):
+        tree = build_full_or_grow_tree(grammar, maximum_depth, use_full_method=True, rng=rng)
+        genome = encode_tree_as_genome(tree, grammar, CODON_UPPER_BOUND, rng)
+        assert map_genome_to_phenotype(genome, grammar).derivation_tree_depth == maximum_depth
+
+def test_encoded_trees_map_back_to_the_same_program(grammar_name, builder):
+    """Round trip (slide 9): every SI and PTC2 genome maps back to the exact tree it encodes."""
+    grammar = ALL_GRAMMARS[grammar_name]
+    rng = np.random.default_rng(42)
+    for _ in range(100):
+        if builder == "ptc2":
+            tree = build_ptc2_tree(grammar, int(rng.integers(1, 60)), maximum_depth=10, rng=rng)
+        else:
+            tree = build_full_or_grow_tree(grammar, int(rng.integers(3, 9)), builder == "full", rng)
+        genome = encode_tree_as_genome(tree, grammar, CODON_UPPER_BOUND, rng)
+        mapping = map_genome_to_phenotype(genome, grammar)
+        assert mapping.is_valid
+        assert mapping.used_codons == len(genome)
+        assert mapping.phenotype == tree_to_phenotype(tree)
+```
+
+**Rejected.** Encoding forced productions as codons or assuming the grow and PTC2 builders must hit the depth cap. Depth equality was checked for the full builder.
+
+**Validated.** Ran the full `tests/test_initialisers.py` file. The round-trip check covered four grammars and three initialisation builders. Each parameter combination uses 100 seeded iterations.
+
+**Recorded results.**
+
+```text
+Full initialiser depths checked: 3, 4, 5, 6, 7, 8
+28 passed
+```
+
+### B4. Implement the GE loop and evaluation budget
+
+**Source commit.** `9d2a7d8cf1ea40e5ce30de6f3b9d82edc3071bdc`
+
+**Reconstruction tool and model.** OpenAI Codex (GPT-6.2 Sol)
+
+**Prompt.** Can you wire up the actual GE run now? Start with the generated population, keep the elites and fill the other slots with tournament-selected offspring. Cache fitness for repeats but keep the budget fair with the baselines. It needs to give the same trace if I reuse the seed.
+
+**Output.** Create one RNG per run and pass it to the initialiser and variation operators. Evaluate the full initial population. In each generation, select elites, create only enough offspring to fill the vacant slots, evaluate those offspring and keep a generation record. Map crossover offspring before mutation to find their effective codon length. Put accounting and phenotype caching inside the evaluator and charge every evaluation request.
+
+**Kept.** The evaluator increments the budget counter before deciding whether to reuse cached fitness, reject an invalid individual, or score a new phenotype. The cache reduces scoring work. Each request still spends one evaluation.
+
+**Implementation excerpt from `ge_init/engine.py`.**
+
+```python
+    for generation in range(1, settings.generations + 1):
+        elites = select_elites(population, settings.elite_count)
+        offspring = create_offspring(population, settings.population_size - len(elites), settings, grammar, rng)
+        for child in offspring:
+            evaluator.evaluate(child)
+        population = generational_replacement_with_elitism(elites, offspring)
+        generation_history.append({"generation": generation, "evaluations_used": evaluator.evaluations_used,
+                                   **summarise_population(population)})
+```
+
+**Code excerpt from `ge_init/evaluation.py`.**
+
+```python
+def evaluate(self, individual: Individual) -> float:
+        self.evaluations_used += 1
+        if not individual.is_valid:
+            fitness = math.inf
+        elif individual.phenotype in self.fitness_by_phenotype:
+            self.cache_hits += 1
+            fitness = self.fitness_by_phenotype[individual.phenotype]
+        else:
+            fitness = self.problem.training_fitness(individual.phenotype)
+            self.fitness_by_phenotype[individual.phenotype] = fitness
+        individual.fitness = fitness
+        individual.has_been_evaluated = True
+        self._record_if_new_best(individual)
+        return fitness
+```
+
+**Code excerpt from `tests/test_operators_and_engine.py`.**
+
+```python
+def test_evaluator_counts_cache_hits_and_invalid_individuals_against_the_budget():
+    evaluator = FitnessEvaluator(create_problem("keijzer6"))
+    first, repeat = individual_with_fitness(math.inf, "x"), individual_with_fitness(math.inf, "x")
+    invalid = Individual(genome=[1], phenotype=None, is_valid=False, used_codons=1,
+                         derivation_tree_depth=1, derivation_tree_nodes=1)
+    evaluator.evaluate(first)
+    evaluator.evaluate(repeat)
+    evaluator.evaluate(invalid)
+    assert evaluator.evaluations_used == 3
+    assert evaluator.cache_hits == 1
+    assert repeat.fitness == first.fitness
+    assert invalid.fitness == math.inf
+```
+
+**Rejected.** Re-evaluating the preserved elites or charging only cache misses and valid mappings. Either would change the configured evaluation budget.
+
+**Validated.** Ran the full `tests/test_operators_and_engine.py` file, including the evaluator case, exact-budget checks for GE and both baselines, and the same-seed reproducibility checks. The focused case evaluates a phenotype, the same phenotype again, and an invalid individual.
+
+**Recorded results.**
+
+```text
+evaluations_used == 3
+cache_hits == 1
+repeat.fitness == first.fitness
+invalid.fitness == math.inf
+18 passed
+```
+
+### B5. Implement resumable experiment runs
+
+**Source commit.** `61d04f026d0f4d4c7ef949ab289e4ade5fce5698`
+
+**Reconstruction tool and model.** OpenAI Codex (GPT-6.2 Sol)
+
+**Prompt.** Can you make the YAML runner pick up after I stop a batch? There's a lot of seeds and I dont want to rerun the ones that finished. One JSON file per job is fine. Make sure a partial write doesn't look like a finished run next time.
+
+**Output.** Derive a deterministic output path from each job and schedule jobs whose final paths are absent. Serialize a completed result to a sibling temporary file and replace the final path when the write completes. Keep the existing path on rerun so finished jobs are skipped.
+
+**Kept.** Completed results are written to a temporary file and renamed to their final path. On startup, the runner only schedules jobs whose final paths are absent. The command below exercises skipping a finished run. It does not exercise a process interruption during a write.
+
+**Code excerpt from `experiments/run_experiment.py`.**
+
+```python
+def run_one_job(job_and_output_path: tuple[RunJob, Path]) -> str:
+    job, output_path = job_and_output_path
+    problem, grammar = problem_and_grammar(job.problem_name, tuple(sorted(job.settings.problem_settings.items())))
+    result = ALGORITHMS_BY_NAME[job.algorithm_name](problem, grammar, job.settings, job.seed)
+    result.update(experiment=job.experiment_name, algorithm_label=job.algorithm_label, variant=job.variant_label)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    temporary_path = output_path.with_suffix(".tmp")
+    temporary_path.write_text(json.dumps(result))
+    temporary_path.replace(output_path)  # atomic: a half-written file is never left behind
+    return f"{job.problem_name:15s} {job.algorithm_label:13s} {job.variant_label:18s} seed {job.seed}: best {result['best_training_fitness']}"
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("config", type=Path)
+    parser.add_argument("--workers", type=int, default=os.cpu_count())
+    parser.add_argument("--results", type=Path, default=Path("results"))
+    arguments = parser.parse_args()
+
+    all_jobs = load_experiment_jobs(arguments.config)
+    jobs_to_run = [(job, job.result_path(arguments.results)) for job in all_jobs
+                   if not job.result_path(arguments.results).exists()]
+    print(f"{len(all_jobs)} runs in {arguments.config}; {len(all_jobs) - len(jobs_to_run)} already done; "
+          f"running {len(jobs_to_run)} on {arguments.workers} workers", flush=True)
+
+    started_at = time.perf_counter()
+    with multiprocessing.Pool(arguments.workers) as pool:
+        for finished_count, message in enumerate(pool.imap_unordered(run_one_job, jobs_to_run), start=1):
+            elapsed = time.perf_counter() - started_at
+            print(f"[{finished_count}/{len(jobs_to_run)} {elapsed:6.0f}s] {message}", flush=True)
+```
+
+**Rejected.** Writing directly to the final result file or treating the skip-on-rerun check as a test of interruption during a write.
+
+**Validated.** In a temporary snapshot, reduced the smoke config to one Keijzer-6 GE-RND run, seed 1000, population 10, and one generation. Ran the same command twice with one worker and the same results directory.
+
+**Recorded results.**
+
+```text
+$ python experiments/run_experiment.py configs/review_resume.yaml --workers 1 --results review-results
+1 runs in configs/review_resume.yaml; 0 already done; running 1 on 1 workers
+[1/1      0s] keijzer6        GE-RND        default            seed 1000: best 2.716787068646266
+$ python experiments/run_experiment.py configs/review_resume.yaml --workers 1 --results review-results
+1 runs in configs/review_resume.yaml; 1 already done; running 0 on 1 workers
+```
+
+### B6. Implement Holm correction and A12 for minimisation
+
+**Source commit.** `a225c824d1bdced2a3ed456fe33d054952866503`
+
+**Reconstruction tool and model.** OpenAI Codex (GPT-6.2 Sol)
+
+**Prompt.** Can you do the stats helpers for the comparisons? The order in the report has to stay the same after Holm. For A12 lower fitness wins and ties count half, I keep getting that backwards.
+
+**Output.** Sort the p-values while retaining their original indices. Multiply each by the number of hypotheses still at or above its rank, cap at one, and carry forward the largest adjusted value. Write each result back to its original position. For A12, compare each value from the first group with every value from the second. Return the share of lower values plus half the share of ties.
+
+**Kept.** The Holm check preserves the order of the comparisons after adjustment. The A12 example keeps the minimisation direction explicit. The first sample has A12 of 1.0 when every value is lower than every value in the second sample.
+
+**Implementation excerpt from `ge_init/analysis/statistics.py`.**
+
+```python
+def holm_adjusted_p_values(p_values: list[float]) -> list[float]:
+    """Holm-Bonferroni adjusted p-values, returned in the original order.
+
+    Sort ascending; the i-th smallest (0-based) is multiplied by (m - i); adjusted values
+    are made non-decreasing and capped at 1. Reject where adjusted p < alpha.
+    """
+    number_of_tests = len(p_values)
+    order = np.argsort(p_values)
+    adjusted = [0.0] * number_of_tests
+    running_maximum = 0.0
+    for rank, original_position in enumerate(order):
+        candidate = min(1.0, (number_of_tests - rank) * p_values[original_position])
+        running_maximum = max(running_maximum, candidate)
+        adjusted[original_position] = running_maximum
+    return adjusted
+```
+
+**Code excerpt from `tests/test_statistics.py`.**
+
+```python
+def test_holm_correction_textbook_example():
+    # p = 0.01, 0.04, 0.03 with m = 3: sorted 0.01*3=0.03, 0.03*2=0.06, 0.04*1=0.04 -> monotone 0.06
+    assert holm_adjusted_p_values([0.01, 0.04, 0.03]) == pytest.approx([0.03, 0.06, 0.06])
+    # 0.5 * 2 = 1.0 caps at 1, and the next value cannot be smaller than that.
+    assert holm_adjusted_p_values([0.5, 0.9]) == pytest.approx([1.0, 1.0])
+
+def test_a12_for_minimisation():
+    assert probability_first_is_better_a12([1, 2], [3, 4]) == 1.0
+    assert probability_first_is_better_a12([3, 4], [1, 2]) == 0.0
+    assert probability_first_is_better_a12([1, 2], [1, 2]) == 0.5
+    # pairs: (1,1)=tie, (1,3)=win, (2,1)=loss, (2,3)=win -> (2 + 0.5) / 4
+    assert probability_first_is_better_a12([1, 2], [1, 3]) == pytest.approx(0.625)
+```
+
+**Rejected.** Returning the adjusted values in sorted order, omitting the running maximum, or scoring A12 in the larger-is-better direction.
+
+**Validated.** Ran the full `tests/test_statistics.py` file. The Holm example was also checked by hand. Sorting the input gives 0.01, 0.03 and 0.04. Scaling by 3, 2 and 1 and taking cumulative maxima gives 0.03, 0.06 and 0.06.
+
+**Recorded results.**
+
+```text
+Holm([0.01, 0.04, 0.03]) -> [0.03, 0.06, 0.06]
+A12([1, 2], [3, 4]) -> 1.0
+A12([3, 4], [1, 2]) -> 0.0
+6 passed
+```
+
+### B7. Verify the documented test count
+
+**Source commit.** `1e93aa3a1883ba3b84549c22d1ad3236d4b6e5eb`
+
+**Reconstruction tool and model.** OpenAI Codex (GPT-6.2 Sol)
+
+**Prompt.** The test report says 83 tests for this version. Can you check the actual commit? Running the current branch would give me a different number.
+
+**Output.** Export the named revision and run `python -m pytest -q tests` from its root. The recorded result for that snapshot is 83 passing tests.
+
+**Kept.** The historical `docs/test_report.md` reports 83 passing tests. The number applies to this snapshot and can change as new tests are added.
+
+**Rejected.** Using the current branch's test count to verify the historical report. The reported count applies to the named revision.
+
+**Validated.** Reran the entire test suite in a temporary export of this commit and reproduced the documented count.
+
+**Recorded results.**
+
+```text
+$ python -m pytest -q tests
+83 passed in 11.76s
+```
+
+### B8. Handle the all-tied Mann–Whitney case
+
+**Source commit.** `61350c4bc1660b72e172d2b3d9b623eea41f4c31`
+
+**Reconstruction tool and model.** OpenAI Codex (GPT-6.2 Sol)
+
+**Prompt.** The rank test has a weird case when both groups are all the same value. Can you handle that in the helper and leave the normal two sided call there for everything else?
+
+**Output.** Pool the observations and check whether they all equal the first value. If so, return a p-value of 1.0 and neutral A12 of 0.5. Otherwise, compute two-sided Mann–Whitney U with SciPy and convert the first group's statistic to the minimisation effect size using `(pairs - U) / pairs`.
+
+**Kept.** The commit adds an early return for an input where every pooled value is equal. The return is a p-value of 1.0 and A12 of 0.5. Inputs with different values still go through the two-sided SciPy test and the A12 conversion.
+
+**Code excerpt from `ge_init/stats.py`.**
+
+```python
+def mann_whitney(first_values, second_values):
+    combined = np.concatenate([np.array(first_values, dtype=float), np.array(second_values, dtype=float)])
+    if np.all(combined == combined[0]):
+        # Every value tied: no evidence of a difference. SciPy would return a NaN p-value here.
+        return 1.0, 0.5
+    result = stats.mannwhitneyu(first_values, second_values, alternative="two-sided")
+    pairs = len(first_values) * len(second_values)
+    pairs_where_first_is_lower = pairs - float(result.statistic)
+    return float(result.pvalue), pairs_where_first_is_lower / pairs
+```
+
+**Rejected.** Treating a complete tie as missing, or assuming A12 = 1.0 implies a significant p-value.
+
+**Validated.** Ran the full `tests/test_statistics.py` file. Also evaluated `mann_whitney([5.0] * 10, [5.0] * 10)` to check both returned values and `mann_whitney([1, 2, 3], [4, 5, 6])` to exercise the other path. The separated example has A12 of 1.0 yet a two-sided p-value of 0.1 with only three observations per group.
+
+**Recorded results.**
+
+```text
+all_equal = (1.0, 0.5)
+separated = (0.1, 1.0)
+7 passed
+```
+
+### B9. Reserve minimum expansions in PTC2
+
+**Source commit.** `9175dc854d83664328434227771babaad3e0264e`
+
+**Reconstruction tool and model.** OpenAI Codex (GPT-6.2 Sol)
+
+**Prompt.** PTC2 still overshoots some of the targt sizes. Counting an open node as one seems wrong if it needs another rule to finish. Can you fix the budget without taking away the depth cap?
+
+**Output.** Track the minimum expansions required for unfinished branches. When randomly selecting a branch, subtract its own minimum from that total and reserve the rest. Filter its depth-valid recursive productions by the remaining node budget. If none fit, prefer a fitting non-recursive production, then use the existing termination fallback. Add each new unfinished child's minimum to the reserve.
+
+**Kept.** The old size check counted each unfinished node once. This commit reserves the minimum expansions required for the other unfinished branches before choosing a production. The code prefers a recursive production within budget, then a fitting non-recursive production. The observed target matches below are specific to the tested grammar and seed. Other grammars may only admit some sizes.
+
+**Code excerpt from `ge_init/initialisation.py`.**
+
+```python
+def build_ptc2_tree(grammar, target_size, maximum_depth, rng):
+    """Nicolau's (2017, Sect. 3.3) refined PTC2.
+
+    Expand a randomly chosen open branch each step. A recursive production is chosen only if the
+    expansions used so far, its own minimum expansions and the minimum expansions every other open
+    branch still needs all fit within target_size; otherwise a random non-recursive production is
+    chosen (preferring ones that also fit, e.g. <var> -> x0 over <var> -> <const> when the budget is
+    spent; Nicolau's text does not say, and this keeps every tree within its target size). So the tree
+    grows towards its target size without overshooting it. Nicolau's PTC2 has no
+    depth limit; maximum_depth here is only the global safety cap (30 in every experiment).
+    """
+    root = DerivationNode(grammar.start_symbol, depth=1)
+    open_nodes = [root]
+    expansions_used = 0
+    expansions_still_needed = grammar.minimum_expansions_by_nonterminal[grammar.start_symbol]
+    while open_nodes:
+        node = take_random_open_node(open_nodes, rng)
+        expansions_still_needed -= grammar.minimum_expansions_by_nonterminal[node.nonterminal]
+        budget_for_this_branch = target_size - expansions_used - expansions_still_needed
+        remaining_depth = maximum_depth - node.depth + 1
+        productions = grammar.productions_for(node.nonterminal)
+        within_depth = grammar.productions_that_fit_depth(node.nonterminal, remaining_depth)
+        recursive_within_budget = [index for index in recursive_only(grammar, node.nonterminal, within_depth)
+                                   if productions[index].minimum_expansions_to_finish <= budget_for_this_branch]
+        non_recursive = [index for index in within_depth if not productions[index].is_recursive]
+        non_recursive_within_budget = [index for index in non_recursive
+                                       if productions[index].minimum_expansions_to_finish <= budget_for_this_branch]
+        candidates = (recursive_within_budget or non_recursive_within_budget or non_recursive
+                      or grammar.shallowest_productions(node.nonterminal))
+        new_open_nodes = expand_with_random_choice(node, candidates, grammar, rng)
+        expansions_used += 1
+        expansions_still_needed += sum(grammar.minimum_expansions_by_nonterminal[child.nonterminal]
+                                       for child in new_open_nodes)
+        open_nodes.extend(new_open_nodes)
+    return root
+```
+
+**Rejected.** Charging each unfinished branch exactly one node, and promising that all grammars can reach every target size.
+
+**Validated.** Ran the full `tests/test_initialisation.py` file. A second check used seed 3 to build 30 Multiplexer11 trees for each target, with depth capped at 30 and codons below 65,536. Each tree was encoded and mapped back. The check asserted that every mapping was valid and within both its node budget and depth cap. It also checked the grammar’s codon range at depth 5.
+
+**Recorded results.**
+
+```text
+codon_range = (2, 67)
+target=5, nodes=5..5, max_depth=5
+target=20, nodes=20..20, max_depth=9
+target=40, nodes=40..40, max_depth=13
+target=67, nodes=67..67, max_depth=13
+35 passed
+```
+
+### B10. Implement convergence and mean-target baselines
+
+**Source commit.** `814b18160c5867720960afed62a82bdf47cd0fd4`
+
+**Reconstruction tool and model.** OpenAI Codex (GPT-6.2 Sol)
+
+**Prompt.** Can you add two small things to the analysis report? Say if best fitness has gone down in the last ten generations and show the rmse if we just predict a constant for the regression ones. Some of the history rows have missing fitness.
+
+**Output.** Compare the final best fitness with the value ten generations earlier using strict improvement for minimisation. Map missing fitness to infinity and retain the existing true convention for histories too short to compare. For regression, use the mean of the training targets as the constant and calculate its training RMSE.
+
+**Kept.** The convergence report adds a last-window improvement check and a mean-target baseline for regression. The improvement helper compares two best-fitness values and treats missing fitness as infinite. Histories with too few observations return true by convention. A reported true value in that case does not establish a measured decrease.
+
+**Code excerpt from `experiments/analyse.py`.**
+
+```python
+def as_fitness(value):
+    return math.inf if value is None else value
+
+def improved_in_last_generations(generation_history, window=10):
+    """True if the best fitness got better during the last `window` generations of the run."""
+    if len(generation_history) <= window:
+        return True
+    last = as_fitness(generation_history[-1]["best_fitness"])
+    earlier = as_fitness(generation_history[-1 - window]["best_fitness"])
+    return last < earlier
+
+def constant_predictor_rmse(problem_name):
+    """Training RMSE of always predicting the mean target: the score of a program that learnt nothing."""
+    targets = create_problem(problem_name).training_targets
+    return float(np.sqrt(np.mean((targets - targets.mean()) ** 2)))
+```
+
+**Rejected.** Counting equality as improvement or describing the fallback for a short history as a measured decrease.
+
+**Validated.** Ran the full `tests/test_analyse.py` file. A separate probe checked a flat ten-generation tail, a final drop from 2 to 1, an earlier missing value, and a short flat history. The constant predictor was evaluated directly on the Keijzer-6 training targets. These checks cover the helpers rather than regenerating the full ablation report.
+
+**Recorded results.**
+
+```text
+flat False
+late_improvement True
+missing_earlier True
+short_history True
+keijzer6 constant predictor RMSE = 0.8228
+15 passed
+```
+
+### B11. Detect indirect grammar recursion
+
+**Source commit.** `805001d983d49a5f7757b62150bf257956c21956`
+
+**Reconstruction tool and model.** OpenAI Codex (GPT-6.2 Sol)
+
+**Prompt.** Can you check this parser against a cycle that goes through two rules? Try a -> b -> a with a terminal beside it, I want to know what gets flagged.
+
+**Output.** In `<a> ::= <b> | x` and `<b> ::= (<a>) | y`, the first alternative of each rule can lead back to its own nonterminal through the other rule. The terminal alternative `y` is nonrecursive.
+
+**Kept.** The alternatives `<a> ::= <b>` and `<b> ::= (<a>)` are flagged as recursive through their dependency cycle. The terminal `y` remains nonrecursive.
+
+**Test excerpt from `tests/test_grammar_and_mapper.py`.**
+
+```python
+def test_indirect_recursion_is_detected():
+    grammar = parse_grammar_text("<a> ::= <b> | x\n<b> ::= (<a>) | y")
+    assert grammar.productions_for("<a>")[0].is_recursive
+    assert grammar.productions_for("<b>")[0].is_recursive
+    assert not grammar.productions_for("<b>")[1].is_recursive
+```
+
+**Rejected.** Looking only for a direct self-reference in the production. That would miss the cycle.
+
+**Validated.** The full mapper test file passed all 14 cases.
+
+**Recorded results.**
+
+```text
+<a> -> <b>: recursive
+<b> -> (<a>): recursive
+<b> -> y: nonrecursive
+14 passed in the mapper suite
+```
+
+### B12. Reject codon exhaustion and disable wrapping
+
+**Source commit.** `805001d983d49a5f7757b62150bf257956c21956`
+
+**Reconstruction tool and model.** OpenAI Codex (GPT-6.2 Sol)
+
+**Prompt.** What happens if I chop the last codon off the worked example? Check it actually fails, I dont want it looping back through the same list.
+
+**Output.** The genome [6, 4, 3] is invalid with no phenotype and three codons used. The separate [0] case also becomes invalid. The mapper does not wrap.
+
+**Kept.** An incomplete genome `[6, 4, 3]` returns no phenotype and reports three used codons. The adjacent wrapping test rejects `[0]` instead of continually rereading the codon.
+
+**Test excerpt from `tests/test_grammar_and_mapper.py`.**
+
+```python
+def test_running_out_of_codons_makes_individual_invalid(toy_grammar):
+    result = map_genome_to_phenotype([6, 4, 3], toy_grammar)
+    assert not result.is_valid
+    assert result.phenotype is None
+    assert result.used_codons == 3
+```
+
+**Rejected.** Reusing the first codon after exhaustion or returning a partial program as valid.
+
+**Validated.** The exhaustion and wrapping cases both passed in the 14-case mapper suite.
+
+**Recorded results.**
+
+```text
+[6, 4, 3]: invalid, phenotype=None, used_codons=3
+[0]: invalid without wrapping
+14 passed in the mapper suite
+```
+
+### B13. Distinguish single-choice expansion from codon use
+
+**Source commit.** `805001d983d49a5f7757b62150bf257956c21956`
+
+**Reconstruction tool and model.** OpenAI Codex (GPT-6.2 Sol)
+
+**Prompt.** Does the mapper skip a forced rule properly? Try `<s> -> <a>` and then x or y with just one codon.
+
+**Output.** The forced `<s>` expansion consumes zero codons. Codon 1 selects `y` at `<a>`. The result records one used codon and two nonterminal expansions.
+
+**Kept.** For `<s> ::= <a>` and `<a> ::= x | y`, genome `[1]` produces `y` using one codon and expanding two nonterminals.
+
+**Test excerpt from `tests/test_grammar_and_mapper.py`.**
+
+```python
+def test_single_choice_rules_do_not_consume_codons():
+    grammar = parse_grammar_text("<s> ::= <a>\n<a> ::= x | y")
+    result = map_genome_to_phenotype([1], grammar)
+    assert result.phenotype == "y"
+    assert result.used_codons == 1
+    assert result.derivation_tree_nodes == 2
+```
+
+**Rejected.** Consuming a codon even when there is only one possible production.
+
+**Validated.** The single-choice case passed in the full mapper suite.
+
+**Recorded results.**
+
+```text
+[1] -> y, used_codons=1, derivation_tree_nodes=2
+14 passed in the mapper suite
+```
+
+### B14. Apply a derivation-depth limit
+
+**Source commit.** `805001d983d49a5f7757b62150bf257956c21956`
+
+**Reconstruction tool and model.** OpenAI Codex (GPT-6.2 Sol)
+
+**Prompt.** Can you use the same genome with and without the depth cap? I want a check that shows it's the cap making it fail.
+
+**Output.** Use [0, 0, 1, 0, 1, 0, 1]. With the cap omitted it maps to `x+x+x` at depth three. With the cap set to two, the same genome is invalid.
+
+**Kept.** Genome `[0, 0, 1, 0, 1, 0, 1]` produces `x+x+x` at depth 3. The same genome is invalid with a depth cap of 2.
+
+**Test excerpt from `tests/test_grammar_and_mapper.py`.**
+
+```python
+def test_maximum_tree_depth_marks_deep_programs_invalid(toy_grammar):
+    genome = [0, 0, 1, 0, 1, 0, 1]  # x+x+x, whose left-most <e> sits at depth 3
+    result = map_genome_to_phenotype(genome, toy_grammar)
+    assert result.phenotype == "x+x+x" and result.derivation_tree_depth == 3
+    assert not map_genome_to_phenotype(genome, toy_grammar, maximum_tree_depth=2).is_valid
+```
+
+**Rejected.** Inferring depth from genome length. The paired calls keep the genome fixed and vary the depth cap.
+
+**Validated.** The test performs both calls and passed in the full mapper suite.
+
+**Recorded results.**
+
+```text
+Without depth cap: x+x+x, depth=3
+Depth cap 2: invalid
+14 passed in the mapper suite
+```
+
+### B15. Compare Keijzer-6 targets to harmonic sums
+
+**Source commit.** `b0f0330d140451e60d158ef6c296a252f75df572`
+
+**Reconstruction tool and model.** OpenAI Codex (GPT-6.2 Sol)
+
+**Prompt.** Can we check the Keijzer targets by hand at 1, 2 and 4? Just the exact sums.
+
+**Output.** The targets are 1, 1 + 1/2 = 1.5, and 1 + 1/2 + 1/3 + 1/4 = 25/12.
+
+**Kept.** Inputs 1, 2, and 4 produce 1.0, 1.5, and 25/12. The expected values come from the finite harmonic sums.
+
+**Test excerpt from `tests/test_problems.py`.**
+
+```python
+def test_keijzer6_target_is_the_harmonic_number():
+    assert keijzer6_target_function([1, 2, 4]) == pytest.approx([1.0, 1.5, 25 / 12])
+```
+
+**Rejected.** Using a logarithmic approximation as the expected value for these small inputs. The benchmark uses finite harmonic sums.
+
+**Validated.** The harmonic-target comparison passed in the 17-case benchmark suite.
+
+**Recorded results.**
+
+```text
+Keijzer-6 targets for [1, 2, 4]: [1.0, 1.5, 25/12]
+17 passed in the benchmark suite
+```
+
+### B16. Check the exact Vladislavleva-4 expression
+
+**Source commit.** `b0f0330d140451e60d158ef6c296a252f75df572`
+
+**Reconstruction tool and model.** OpenAI Codex (GPT-6.2 Sol)
+
+**Prompt.** Try the known Vladislavleva formula on both splits. Do we get basically zero, and does the train set stay the same if I make the problem again?
+
+**Output.** Evaluate the exact expression on 1,024 training targets and 5,000 test targets. Both RMSEs should be within 10⁻¹² of zero. Compare training targets from two fresh instances to check reproducibility.
+
+**Kept.** The reference expression scores zero to an absolute tolerance of 10⁻¹² on both data sets. The training and test sets contain 1,024 and 5,000 targets respectively.
+
+**Test excerpt from `tests/test_problems.py`.**
+
+```python
+def test_vladislavleva4_exact_formula_scores_zero_and_data_is_fixed():
+    problem = create_problem("vladislavleva4")
+    assert problem.training_fitness(EXACT_VLADISLAVLEVA4) == pytest.approx(0.0, abs=1e-12)
+    assert problem.test_fitness(EXACT_VLADISLAVLEVA4) == pytest.approx(0.0, abs=1e-12)
+    assert len(problem.training_targets) == 1024 and len(problem.test_targets) == 5000
+    assert np.array_equal(problem.training_targets, create_problem("vladislavleva4").training_targets)
+```
+
+**Rejected.** Checking the training split alone or requiring bit-for-bit zero from floating-point evaluation.
+
+**Validated.** The test also compares training targets from two fresh problem instances. All 17 benchmark cases passed.
+
+**Recorded results.**
+
+```text
+Training RMSE and test RMSE: 0 within absolute tolerance 1e-12
+Training targets: 1024, identical across two instances
+Test targets: 5000
+17 passed in the benchmark suite
+```
+
+### B17. Compare the Santa Fe step limits
+
+**Source commit.** `b0f0330d140451e60d158ef6c296a252f75df572`
+
+**Reconstruction tool and model.** OpenAI Codex (GPT-6.2 Sol)
+
+**Prompt.** Can you run the reference ant program with 400 steps and then 600? I keep mixing up which one actually finishes.
+
+**Output.** At 600 steps, it eats all 89 pellets and scores zero. At 400 steps, it leaves pellets uneaten and the score is positive.
+
+**Kept.** The reference ant program leaves zero pellets at 600 steps and a positive number at 400. The comparison preserves the step budget as part of the fitness definition.
+
+**Test excerpt from `tests/test_problems.py`.**
+
+```python
+def test_koza_solution_needs_more_than_400_steps():
+    """Koza's published solution eats all 89 pellets at 600 steps but not at 400."""
+    assert create_problem("santa_fe_ant", step_limit=600).training_fitness(KOZA_SANTA_FE_SOLUTION) == 0.0
+    assert create_problem("santa_fe_ant", step_limit=400).training_fitness(KOZA_SANTA_FE_SOLUTION) > 0.0
+```
+
+**Rejected.** Treating the reference program as guaranteed to finish regardless of the step budget.
+
+**Validated.** The reference-program test passed in the full benchmark suite.
+
+**Recorded results.**
+
+```text
+600 steps: 0 pellets left
+400 steps: positive number of pellets left
+17 passed in the benchmark suite
+```
+
+### B18. Check multiplexer errors by hand
+
+**Source commit.** `b0f0330d140451e60d158ef6c296a252f75df572`
+
+**Reconstruction tool and model.** OpenAI Codex (GPT-6.2 Sol)
+
+**Prompt.** Could you work out what a0 and d3 should score before we trust the multiplexer test? I dont think they should be the same.
+
+**Output.** Predicting `a0` is wrong on half the rows, giving 1,024 errors. The predictor `d3` is correct on the 256 rows that select it and wrong on half of the other 1,792 rows, giving 896 errors.
+
+**Kept.** An address-bit predictor `a0` makes 1,024 errors over 2,048 inputs. `d3` fits the 256 rows in which it is selected and misses half of the 1,792 other rows, giving 896 errors.
+
+**Test excerpt from `tests/test_problems.py`.**
+
+```python
+def test_single_input_multiplexer_error_counts():
+    problem = create_problem("multiplexer11")
+    # An address bit is unrelated to the output, so it is wrong in exactly half the cases.
+    assert problem.training_fitness("a0") == 1024.0
+    # d3 is always right when the address selects d3 (256 cases) and right half the
+    # time otherwise, so it is wrong in 1792 / 2 = 896 cases.
+    assert problem.training_fitness("d3") == 896.0
+```
+
+**Rejected.** Assigning both predictors 1,024 errors. The selected `d3` rows change the second count.
+
+**Validated.** The two scores and the separate perfect-program zero-error test passed in the full benchmark suite.
+
+**Recorded results.**
+
+```text
+a0: 1024 errors out of 2048
+d3: 896 errors out of 2048
+Reference program: 0 errors
+17 passed in the benchmark suite
+```
+
+### B19. Distinguish RND and RVD population behavior
+
+**Source commit.** `b39dafbf0f9618e6ad2de808736450424dee125f`
+
+**Reconstruction tool and model.** OpenAI Codex (GPT-6.2 Sol)
+
+**Prompt.** Can you compare what comes out of RND vs RVD? Check for duplicates by program, because the codons can be different and still map to the same thing.
+
+**Output.** For the RVD case with seed 5, check all 200 individuals are valid, that all 200 phenotypes are distinct, and that at least one invalid candidate was rejected. The separate RND case checks fixed-length genomes and retains invalid individuals.
+
+**Kept.** With seed 5, RVD produced 200 distinct valid Keijzer-6 phenotypes and recorded at least one invalid rejection. The adjacent RND case keeps fixed-length genomes and retains invalid individuals.
+
+**Test excerpt from `tests/test_initialisers.py`.**
+
+```python
+def test_rvd_population_is_valid_and_unique():
+    grammar = ALL_GRAMMARS["keijzer6"]
+    initialiser = make("rvd", genome_length=100)
+    population = initialiser.create_population(200, grammar, np.random.default_rng(5))
+    assert all(individual.is_valid for individual in population)
+    assert len({individual.phenotype for individual in population}) == 200
+    assert initialiser.statistics.invalid_candidates_rejected > 0
+```
+
+**Rejected.** Applying the validity and uniqueness requirements of RVD to RND, or checking genotype uniqueness in place of phenotype uniqueness.
+
+**Validated.** Both cases passed in the 28-test initialisation suite.
+
+**Recorded results.**
+
+```text
+RVD: 200 valid, distinct phenotypes and at least one invalid rejection
+RND: fixed-length genomes, invalid individuals retained
+28 passed in the initialisation suite
+```
+
+### B20. Check that initialisation is seed-reproducible
+
+**Source commit.** `b39dafbf0f9618e6ad2de808736450424dee125f`
+
+**Reconstruction tool and model.** OpenAI Codex (GPT-6.2 Sol)
+
+**Prompt.** Can you make sure PTC2 gives me the same genomes if I start it twice with seed 8? Compare the actual lists.
+
+**Output.** Create two independent initialisers with the same settings. Start separate random number generators at seed 8, produce 50 multiplexer individuals from each, and compare the ordered genome lists.
+
+**Kept.** Two independently constructed PTC2 initialisers with seed 8 produce the same ordered list of 50 multiplexer genomes.
+
+**Test excerpt from `tests/test_initialisers.py`.**
+
+```python
+def test_initialisers_are_reproducible_from_the_seed():
+    grammar = ALL_GRAMMARS["multiplexer11"]
+    first = make("ptc2", minimum_size=1, maximum_size=40, maximum_depth=8, tail_ratio=0.5)
+    second = make("ptc2", minimum_size=1, maximum_size=40, maximum_depth=8, tail_ratio=0.5)
+    genomes_a = [i.genome for i in first.create_population(50, grammar, np.random.default_rng(8))]
+    genomes_b = [i.genome for i in second.create_population(50, grammar, np.random.default_rng(8))]
+    assert genomes_a == genomes_b
+```
+
+**Rejected.** Comparing only the population size or average tree depth. Matching aggregates can conceal different genomes.
+
+**Validated.** The test compares entire genome lists and passed in the full initialisation suite.
+
+**Recorded results.**
+
+```text
+PTC2, seed 8: both ordered lists contain the same 50 genomes
+28 passed in the initialisation suite
+```
+
+### B21. Check the exact GE budget across initialisers
+
+**Source commit.** `9d2a7d8cf1ea40e5ce30de6f3b9d82edc3071bdc`
+
+**Reconstruction tool and model.** OpenAI Codex (GPT-6.2 Sol)
+
+**Prompt.** Can you sanity check that small GE run for all four initialisers? It starts with 40, keeps an elite each time, and runs five generations. Check the trace too.
+
+**Output.** An initial population of 40 and five batches of 39 produce a budget of 235. Run each initialiser twice with seed 11. Compare the budget, best-so-far trace, and final best phenotype.
+
+**Kept.** For four methods, the expected budget is 40 initial evaluations plus 5 batches of 39, for 235 evaluations. Repeating a method at seed 11 gives identical best-so-far traces and final phenotypes.
+
+**Test excerpt from `tests/test_operators_and_engine.py`.**
+
+```python
+def test_engine_uses_exactly_the_budget_and_is_reproducible(initialiser):
+    problem = create_problem("keijzer6")
+    grammar = load_grammar_file(problem.grammar_path)
+    settings = small_settings(initialiser=initialiser)
+    first = ALGORITHMS_BY_NAME["grammatical_evolution"](problem, grammar, settings, seed=11)
+    second = ALGORITHMS_BY_NAME["grammatical_evolution"](problem, grammar, settings, seed=11)
+    assert first["evaluations_used"] == settings.evaluation_budget == 40 + 5 * 39
+    assert first["best_so_far_trace"] == second["best_so_far_trace"]
+    assert first["best_phenotype"] == second["best_phenotype"]
+```
+
+**Rejected.** Counting 40 new evaluations for each batch or checking only the final fitness for repeatability.
+
+**Validated.** All four parameter cases passed in the 18-case operator and engine suite.
+
+**Recorded results.**
+
+```text
+RND, RVD, SI and PTC2: 235 evaluations each
+Both seed-11 runs per method: identical best-so-far traces and final phenotypes
+18 passed in the operator and engine suite
+```
