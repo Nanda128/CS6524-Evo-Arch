@@ -135,9 +135,10 @@ Vladislavleva-4 the Kruskal–Wallis test finds a difference (p = 0.009), but no
 significantly from RND after Holm correction; the closest is SI, slightly *worse* (p = 0.17, A12 = 0.42).
 **This is a change from the 30-run version of this report,** where PTC2 also beat RND on
 Vladislavleva-4 and the ant. That version did not calibrate the initialisers, so PTC2 started from
-programs about five times larger than RND's. Once every method samples the same size range, most of
-PTC2's advantage disappears: it was largely an effect of starting size, which is the limitation we
-flagged in the earlier version.
+programs five to fourteen times larger than RND's. Once every method samples the same size range, most of
+PTC2's advantage disappears, so it was probably largely an effect of starting size, the limitation we
+flagged in the earlier version. The rerun also switched to Nicolau's refined PTC2 and stopped SI and
+PTC2 removing duplicates, so we cannot attribute the change to size alone.
 
 **H2: On the Santa Fe ant, RND is not worse than SI. Supported.** No initialiser differs from RND on
 the ant (Kruskal–Wallis p = 0.26; SI vs RND p = 0.21, A12 = 0.57, small). This is consistent with Ryan
@@ -193,7 +194,23 @@ Two further observations:
 
 ### 4.4 Parameter sensitivity (RQ5)
 
-SENSITIVITY_PENDING
+One parameter at a time, GE-RVD, 30 runs per variant (seeds 1000–1029; `results_summary.md` §5,
+`sensitivity.png`). Two changes are significant after Holm correction:
+
+* **Crossover probability 0.9 on the Santa Fe ant** (median 14.5 food left against 30 with the
+  default 0.5; Holm p = 0.002, A12 = 0.78, large). Lowering it to 0.3 had the opposite, medium but
+  non-significant effect on both problems (A12 = 0.32 on the ant, 0.36 on Keijzer-6).
+* **The smallest tournament (0.4%, i.e. size 2) on Keijzer-6** is worse (median 0.0252 against
+  0.0150; p = 0.046, A12 = 0.29, large): too little selection pressure.
+
+Several other changes had medium effects that were not significant with 30 runs: doubling the mutation
+rate (A12 = 0.65 on the ant) and spending the same budget as 250 individuals × 100 generations
+(A12 = 0.65 on the ant, but 0.36 on Keijzer-6). The ant result fits §6: ant runs benefit from more
+generations and more recombination. Elitism and a larger tournament had negligible or small effects.
+
+So our Nicolau-matched defaults are reasonable for Keijzer-6 but not optimal for the ant, which prefers
+more crossover. We kept the defaults for the main ablation on purpose, because tuning on the test
+problems would break the comparison with Nicolau (2017) (slide 6, trade-offs).
 
 ### 4.5 Enhancement ablation
 
@@ -291,8 +308,10 @@ those settings. The depth cap of 30 during evolution is our own addition, not hi
 Once the four initialisers sample the same range of program sizes, the way GE starts matters much
 less than our earlier, uncalibrated runs suggested. After 50 generations, SI and PTC2 are clearly better
 than random initialisation on the 11-multiplexer, matching Nicolau (2017), but no initialiser makes a
-significant difference on Keijzer-6, Vladislavleva-4 or the Santa Fe ant. Removing invalid and duplicate
-individuals (RVD) gives the best generation-0 populations but no lasting benefit. Much of the advantage
-we previously attributed to PTC2 was an effect of starting program size. These conclusions hold for a
+significant difference on Keijzer-6, Vladislavleva-4 or the Santa Fe ant. RVD and PTC2 give the best
+generation-0 populations, but that advantage does not last except on the multiplexer, and removing
+invalid and duplicate individuals (RVD) brings no lasting benefit. Much of the advantage
+we previously attributed to PTC2 was probably an effect of starting program size (the rerun also changed
+PTC2's algorithm and duplicate handling, so we cannot separate these exactly). These conclusions hold for a
 fixed 50-generation budget: many runs were still improving at generation 50, so we do not claim they
 had converged.
