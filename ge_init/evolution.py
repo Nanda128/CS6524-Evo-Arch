@@ -1,12 +1,12 @@
+"""The generational GE loop: initialise, evaluate, then elitism + tournament + crossover + mutation."""
+
 import time
 
 import numpy as np
 
-from ge_init.baselines import run_hill_climber, run_random_search
-from ge_init.evaluation import FitnessEvaluator
-from ge_init.individual import create_individual_from_genome
-from ge_init.initialisers import create_initialiser
-from ge_init.mapper import map_genome_to_phenotype
+from ge_init.evaluation import FitnessEvaluator, build_run_result, summarise_population
+from ge_init.initialisation import create_initialiser
+from ge_init.mapping import create_individual_from_genome, map_genome_to_phenotype
 from ge_init.operators import (
     effective_one_point_crossover,
     integer_flip_mutation,
@@ -15,7 +15,6 @@ from ge_init.operators import (
     tournament_selection,
     tournament_size_from_fraction,
 )
-from ge_init.run_record import build_run_result, summarise_population
 
 
 def make_child(genome, used_codons, settings, grammar, rng):
@@ -81,10 +80,3 @@ def run_grammatical_evolution(problem, grammar, settings, seed):
     runtime = time.perf_counter() - start_time
     return build_run_result(problem, evaluator, settings, seed, "grammatical_evolution", runtime,
                             history, generation_zero_diagnostics)
-
-
-ALGORITHMS_BY_NAME = {
-    "grammatical_evolution": run_grammatical_evolution,
-    "random_search": run_random_search,
-    "hill_climber": run_hill_climber,
-}

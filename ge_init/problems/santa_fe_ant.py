@@ -1,6 +1,8 @@
+"""The Santa Fe ant trail: a control problem; fitness is food left uneaten after 400 steps."""
+
 import re
 
-from ge_init.problems.base_problem import DATA_DIRECTORY, GRAMMAR_DIRECTORY, Problem
+from ge_init.problems.base_problem import PROBLEM_DIRECTORY, Problem
 
 EAST, SOUTH, WEST, NORTH = 0, 1, 2, 3
 STEP_FOR_DIRECTION = {EAST: (0, 1), SOUTH: (1, 0), WEST: (0, -1), NORTH: (-1, 0)}
@@ -96,11 +98,11 @@ class AntSimulation:
 
 class SantaFeAnt(Problem):
     name = "santa_fe_ant"
-    grammar_path = GRAMMAR_DIRECTORY / "santa_fe_ant.bnf"
+    grammar_path = PROBLEM_DIRECTORY / "santa_fe_ant.bnf"
     success_threshold = 0.0
     fitness_description = "food pellets left uneaten out of 89 (lower is better)"
 
-    def __init__(self, step_limit=400, trail_path=DATA_DIRECTORY / "santa_fe_trail.txt"):
+    def __init__(self, step_limit=400, trail_path=PROBLEM_DIRECTORY / "santa_fe_trail.txt"):
         self.step_limit = step_limit
         self.food_cells, self.grid_rows, self.grid_columns = load_trail(trail_path)
 

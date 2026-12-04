@@ -1,9 +1,11 @@
+"""The 11-multiplexer: Boolean logic; fitness is the number of the 2,048 cases answered wrongly."""
+
 import itertools
 import math
 
 import numpy as np
 
-from ge_init.problems.base_problem import GRAMMAR_DIRECTORY, Problem
+from ge_init.problems.base_problem import PROBLEM_DIRECTORY, Problem
 
 ADDRESS_BITS = 3
 DATA_BITS = 8
@@ -33,7 +35,7 @@ def all_multiplexer_cases():
 
 class Multiplexer11(Problem):
     name = "multiplexer11"
-    grammar_path = GRAMMAR_DIRECTORY / "multiplexer11.bnf"
+    grammar_path = PROBLEM_DIRECTORY / "multiplexer11.bnf"
     success_threshold = 0.0
     fitness_description = "cases wrong out of 2,048 (lower is better)"
 

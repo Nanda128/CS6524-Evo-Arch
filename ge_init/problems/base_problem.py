@@ -1,8 +1,9 @@
+"""The Problem interface: a problem is a grammar plus a fitness function (lower is better)."""
+
 from pathlib import Path
 
-REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
-GRAMMAR_DIRECTORY = REPOSITORY_ROOT / "grammars"
-DATA_DIRECTORY = REPOSITORY_ROOT / "data"
+# Each problem's grammar (.bnf) and data files sit next to its code in this folder.
+PROBLEM_DIRECTORY = Path(__file__).resolve().parent
 
 
 class Problem:

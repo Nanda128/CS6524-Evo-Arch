@@ -1,3 +1,5 @@
+"""The four benchmarks and a name -> class registry used by the experiment configs."""
+
 from ge_init.problems.base_problem import Problem
 from ge_init.problems.multiplexer import Multiplexer11
 from ge_init.problems.santa_fe_ant import SantaFeAnt

@@ -1,12 +1,43 @@
+"""Symbolic regression: Keijzer-6 and Vladislavleva-4, scored by RMSE with protected maths."""
+
 import math
 
 import numpy as np
 
-from ge_init.problems.base_problem import GRAMMAR_DIRECTORY, Problem
-from ge_init.problems.safe_math import PROTECTED_FUNCTIONS
+from ge_init.problems.base_problem import PROBLEM_DIRECTORY, Problem
 
 VLADISLAVLEVA4_DATA_SEED = 20_091_333
 EVALUATION_ERRORS = (ArithmeticError, TypeError, ValueError, SyntaxError, MemoryError, RecursionError)
+
+
+# Protected operators (Koza's closure): division, sqrt and log are defined for every input.
+NEAR_ZERO = 1e-6
+
+
+def pdiv(numerator, denominator):
+    numerator = np.asarray(numerator, dtype=float)
+    denominator = np.asarray(denominator, dtype=float)
+    safe = np.abs(denominator) > NEAR_ZERO
+    safe_denominator = np.where(safe, denominator, 1.0)
+    return np.where(safe, numerator / safe_denominator, 1.0)
+
+
+def psqrt(value):
+    return np.sqrt(np.abs(value))
+
+
+def plog(value):
+    absolute_value = np.abs(np.asarray(value, dtype=float))
+    safe = absolute_value > NEAR_ZERO
+    safe_argument = np.where(safe, absolute_value, 1.0)
+    return np.where(safe, np.log(safe_argument), 0.0)
+
+
+def square(value):
+    return np.square(value)
+
+
+PROTECTED_FUNCTIONS = {"pdiv": pdiv, "psqrt": psqrt, "plog": plog, "square": square}
 
 
 def root_mean_square_error(predictions, targets):
@@ -51,7 +82,7 @@ def keijzer6_target_function(x_values):
 
 class Keijzer6(SymbolicRegressionProblem):
     name = "keijzer6"
-    grammar_path = GRAMMAR_DIRECTORY / "keijzer6.bnf"
+    grammar_path = PROBLEM_DIRECTORY / "keijzer6.bnf"
     success_threshold = 0.01
 
     def __init__(self):
@@ -71,7 +102,7 @@ def as_named_inputs(points):
 
 class Vladislavleva4(SymbolicRegressionProblem):
     name = "vladislavleva4"
-    grammar_path = GRAMMAR_DIRECTORY / "vladislavleva4.bnf"
+    grammar_path = PROBLEM_DIRECTORY / "vladislavleva4.bnf"
     success_threshold = 0.01
 
     def __init__(self):

@@ -1,3 +1,5 @@
+"""BNF grammar parsing, plus the minimum depth and recursion of every production (used by SI and PTC2)."""
+
 import math
 import re
 from dataclasses import dataclass
@@ -16,6 +18,7 @@ class GrammarSymbol:
 class Production:
     symbols: tuple
     minimum_depth_to_finish: float = math.inf
+    minimum_expansions_to_finish: float = math.inf
     is_recursive: bool = False
 
     @property
@@ -32,8 +35,10 @@ class Grammar:
         self.productions_by_nonterminal = productions_by_nonterminal
         self.source_name = source_name
         self.minimum_depth_by_nonterminal = {}
+        self.minimum_expansions_by_nonterminal = {}
         self.check_every_nonterminal_is_defined()
         self.compute_minimum_depths()
+        self.compute_minimum_expansions()
         self.compute_recursive_productions()
 
     def productions_for(self, nonterminal):
@@ -56,6 +61,25 @@ class Grammar:
             if production.minimum_depth_to_finish == shallowest_depth:
                 shallowest_indices.append(index)
         return shallowest_indices
+
+    def codon_range_within_depth(self, maximum_depth, nonterminal=None):
+        """Fewest and most codons a derivation tree no deeper than maximum_depth can use.
+
+        Used to calibrate the initialisers as Nicolau (2017) did: RND/RVD genome length and
+        PTC2's size range are set from SI's maximum depth, so every method samples the same sizes.
+        """
+        nonterminal = nonterminal or self.start_symbol
+        codon_for_choice = 1 if self.number_of_choices(nonterminal) > 1 else 0
+        fewest, most = math.inf, -math.inf
+        for production in self.productions_for(nonterminal):
+            if production.minimum_depth_to_finish > maximum_depth:
+                continue
+            low = high = codon_for_choice
+            for child in production.nonterminal_children:
+                child_low, child_high = self.codon_range_within_depth(maximum_depth - 1, child)
+                low, high = low + child_low, high + child_high
+            fewest, most = min(fewest, low), max(most, high)
+        return fewest, most
 
     def all_productions(self):
         for nonterminal, productions in self.productions_by_nonterminal.items():
@@ -85,6 +109,21 @@ class Grammar:
         never_finishing = [name for name, depth in self.minimum_depth_by_nonterminal.items() if math.isinf(depth)]
         if never_finishing:
             raise ValueError(f"{self.source_name}: these non-terminals can never finish: {never_finishing}")
+
+    def compute_minimum_expansions(self):
+        """Fewest grammar expansions needed to finish each production (used by PTC2)."""
+        for nonterminal in self.productions_by_nonterminal:
+            self.minimum_expansions_by_nonterminal[nonterminal] = math.inf
+        something_changed = True
+        while something_changed:
+            something_changed = False
+            for nonterminal, production in self.all_productions():
+                child_expansions = [self.minimum_expansions_by_nonterminal[child]
+                                    for child in production.nonterminal_children]
+                production.minimum_expansions_to_finish = 1 + sum(child_expansions)
+                if production.minimum_expansions_to_finish < self.minimum_expansions_by_nonterminal[nonterminal]:
+                    self.minimum_expansions_by_nonterminal[nonterminal] = production.minimum_expansions_to_finish
+                    something_changed = True
 
     def compute_recursive_productions(self):
         for nonterminal, production in self.all_productions():

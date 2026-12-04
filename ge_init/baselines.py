@@ -1,12 +1,13 @@
+"""Non-GE baselines at the same evaluation budget: random search and a restarting hill climber."""
+
 import time
 
 import numpy as np
 
-from ge_init.evaluation import FitnessEvaluator
-from ge_init.individual import create_individual_from_genome
-from ge_init.initialisers import create_initialiser
+from ge_init.evaluation import FitnessEvaluator, build_run_result
+from ge_init.initialisation import create_initialiser
+from ge_init.mapping import create_individual_from_genome
 from ge_init.operators import integer_flip_mutation, mutation_rate_for
-from ge_init.run_record import build_run_result
 
 
 def create_sampler(settings):

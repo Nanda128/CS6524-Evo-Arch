@@ -18,11 +18,16 @@ default_settings:
   elitism_fraction: 0.01
   codon_upper_bound: 65536
   maximum_tree_depth: 30
-  initialiser_settings:
-    rvd: {genome_length: 100}
 
+# RVD genome length calibrated per problem as in main_ablation.yaml.
 problem_settings_overrides:
-  santa_fe_ant: {problem_settings: {step_limit: 400}}
+  keijzer6:
+    initialiser_settings:
+      rvd: {genome_length: 30}
+  santa_fe_ant:
+    problem_settings: {step_limit: 400}
+    initialiser_settings:
+      rvd: {genome_length: 51}
 
 parameter_variants:
   - {label: default}
