@@ -1,5 +1,3 @@
-"""Tests showing each fitness function scores known programs correctly."""
-
 import math
 
 import numpy as np
@@ -11,7 +9,6 @@ from ge_init.problems.safe_math import pdiv, plog, psqrt
 from ge_init.problems.santa_fe_ant import parse_ant_program
 from ge_init.problems.symbolic_regression import keijzer6_target_function
 
-# Koza's (1992) published Santa Fe solution, written in our grammar's syntax.
 KOZA_SANTA_FE_SOLUTION = (
     "if_food_ahead(move(), left() if_food_ahead(move(), right()) right() left() right() "
     "if_food_ahead(move(), left()) move())"
@@ -90,7 +87,6 @@ def test_ant_that_only_turns_eats_nothing():
 
 
 def test_koza_solution_needs_more_than_400_steps():
-    """Koza's published solution eats all 89 pellets at 600 steps but not at 400."""
     assert create_problem("santa_fe_ant", step_limit=600).training_fitness(KOZA_SANTA_FE_SOLUTION) == 0.0
     assert create_problem("santa_fe_ant", step_limit=400).training_fitness(KOZA_SANTA_FE_SOLUTION) > 0.0
 
@@ -101,8 +97,5 @@ def test_perfect_multiplexer_scores_zero():
 
 def test_single_input_multiplexer_error_counts():
     problem = create_problem("multiplexer11")
-    # An address bit is unrelated to the output, so it is wrong in exactly half the cases.
     assert problem.training_fitness("a0") == 1024.0
-    # d3 is always right when the address selects d3 (256 cases) and right half the
-    # time otherwise, so it is wrong in 1792 / 2 = 896 cases.
     assert problem.training_fitness("d3") == 896.0

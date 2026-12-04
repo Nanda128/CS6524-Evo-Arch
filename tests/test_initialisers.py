@@ -1,5 +1,3 @@
-"""Tests for the derivation-tree encoder and the four initialisers."""
-
 import numpy as np
 import pytest
 
@@ -32,7 +30,6 @@ def test_random_codon_selects_the_requested_choice_and_stays_in_range():
 @pytest.mark.parametrize("grammar_name", sorted(ALL_GRAMMARS))
 @pytest.mark.parametrize("builder", ["full", "grow", "ptc2"])
 def test_encoded_trees_map_back_to_the_same_program(grammar_name, builder):
-    """Round trip (slide 9): every SI and PTC2 genome maps back to the exact tree it encodes."""
     grammar = ALL_GRAMMARS[grammar_name]
     rng = np.random.default_rng(42)
     for _ in range(100):
@@ -75,8 +72,6 @@ def test_ptc2_reaches_its_target_size_and_depth_limit(grammar_name):
         tree = build_ptc2_tree(grammar, target_size, maximum_depth=12, rng=rng)
         mapping = map_genome_to_phenotype(encode_tree_as_genome(tree, grammar, CODON_UPPER_BOUND, rng), grammar)
         assert mapping.derivation_tree_depth <= 12
-        # PTC2 stops growing once expanded + open >= target, then closes open branches,
-        # so the finished tree is at least as big as the target (it may overshoot).
         assert mapping.derivation_tree_nodes >= target_size
 
 
@@ -89,7 +84,7 @@ def test_rnd_makes_fixed_length_genomes_and_keeps_invalid_ones():
     population = make("rnd", genome_length=50).create_population(200, grammar, np.random.default_rng(4))
     assert len(population) == 200
     assert all(len(individual.genome) == 50 for individual in population)
-    assert any(not individual.is_valid for individual in population)  # explosive grammar
+    assert any(not individual.is_valid for individual in population)
 
 
 def test_rvd_population_is_valid_and_unique():
@@ -98,7 +93,7 @@ def test_rvd_population_is_valid_and_unique():
     population = initialiser.create_population(200, grammar, np.random.default_rng(5))
     assert all(individual.is_valid for individual in population)
     assert len({individual.phenotype for individual in population}) == 200
-    assert initialiser.statistics.invalid_candidates_rejected > 0
+    assert initialiser.statistics["invalid_candidates_rejected"] > 0
 
 
 @pytest.mark.parametrize("name, settings", [
@@ -115,11 +110,10 @@ def test_tree_initialisers_make_valid_unique_individuals_with_a_tail(name, setti
 
 
 def test_si_gives_up_on_uniqueness_when_grammar_is_too_small():
-    """Slide 14: at depth 3-5 SI cannot build 500 distinct Santa Fe programs."""
     initialiser = make("si", minimum_depth=3, maximum_depth=5, tail_ratio=0.5, maximum_attempts_per_individual=20)
     population = initialiser.create_population(500, ALL_GRAMMARS["santa_fe_ant"], np.random.default_rng(7))
     assert len(population) == 500
-    assert initialiser.statistics.duplicates_accepted_after_giving_up > 0
+    assert initialiser.statistics["duplicates_accepted_after_giving_up"] > 0
 
 
 def test_initialisers_are_reproducible_from_the_seed():

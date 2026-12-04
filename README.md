@@ -19,16 +19,16 @@ ge_init/                    the GE system (no EA frameworks used)
   mapper.py                 genotype-to-phenotype mapping (mod rule, wrapping off)
   individual.py             the Individual record
   derivation_tree.py        full/grow and PTC2 tree builders; tree -> genome encoding
-  initialisers/             RND, RVD, SI, PTC2
-  operators/                tournament selection, effective one-point crossover,
-                            int-flip mutation, generational replacement with elitism
+  initialisers.py           RND, RVD, SI, PTC2
+  operators.py              tournament selection, effective one-point crossover,
+                            int-flip mutation, elitism
   evaluation.py             fitness cache + evaluation budget counter
-  engine.py                 the generational GE loop
+  run_record.py             population statistics and the JSON record of each run
+  engine.py                 the generational GE loop (+ ALGORITHMS_BY_NAME)
+  baselines.py              random search, hill climber
   problems/                 Keijzer-6, Vladislavleva-4, Santa Fe ant, 11-multiplexer
-  baselines/                random search, hill climber
-  settings.py               all run parameters and their defaults
-  experiment_config.py      YAML config -> list of seeded run jobs
-  analysis/statistics.py    descriptive statistics and significance tests
+  config.py                 RunSettings (all parameters + defaults); YAML -> seeded run jobs
+  stats.py                  descriptive statistics and significance tests (SciPy, statsmodels)
 grammars/                   one BNF grammar per problem
 data/santa_fe_trail.txt     the Santa Fe trail (89 food pellets, 32 x 32)
 configs/                    experiment configs (main ablation, baselines, sensitivity, smoke test)
@@ -45,7 +45,8 @@ journal/                    research and design journal (separate assessment)
 ## Requirements
 
 * Python 3.10 or newer (developed and tested with **Python 3.12.3** on Linux)
-* The packages in `requirements.txt` (numpy 2.5.5, scipy 1.18.1, matplotlib 3.11.2, PyYAML 6.0.4, pytest 9.2.0)
+* The packages in `requirements.txt` (numpy 2.5.5, scipy 1.18.1, matplotlib 3.11.2, PyYAML 6.0.4, pytest 9.2.0,
+  pandas, statsmodels and tabulate). None of them is an EA framework.
 
 ## Installation
 
@@ -62,7 +63,7 @@ pip install -r requirements.txt
 pytest
 ```
 
-All tests should pass in a few seconds. The tests include the presentation's worked mapping example,
+All 84 tests should pass in a few seconds. The tests include the presentation's worked mapping example,
 round trips from SI/PTC2 trees to genomes, operator behaviour, budget accounting, reproducibility from
 a seed, known programs for every fitness function, and hand-computed statistics.
 
@@ -98,6 +99,14 @@ and every method uses the same seeds. A run's whole random stream comes from
 versions. The Vladislavleva-4 data set is drawn from its own fixed seed (`20091333`), so it is
 identical for every run. Each result file also stores the full settings it was run with.
 
+Same seed, same machine and same library versions give bit-identical runs. Across platforms or NumPy
+builds the regression RMSE can differ in the last floating-point digit; because selection compares
+these values, a tiny difference can occasionally change which individual wins a tie and the run then
+diverges. We checked this by re-running stored seeds on Linux with Python 3.10 / NumPy 2.2: the Santa Fe
+ant and multiplexer runs matched exactly, while some regression runs matched only to ~1e-15 at first and
+then followed a different path. The distributions (and so the statistics) are what we claim are
+reproducible; the raw JSON in `results/` is the exact record of the runs we report.
+
 ## Configuration
 
 An experiment is a YAML file in `configs/`:
@@ -109,7 +118,7 @@ number_of_runs: 30
 problems: [keijzer6, vladislavleva4, santa_fe_ant, multiplexer11]
 algorithms:
   - {label: GE-PTC2, algorithm: grammatical_evolution, initialiser: ptc2}
-default_settings:            # any field of ge_init/settings.py::RunSettings
+default_settings:            # any field of ge_init/config.py::RunSettings
   population_size: 500
   generations: 50
   crossover_probability: 0.5
@@ -124,7 +133,7 @@ parameter_variants:          # optional: one-at-a-time sensitivity variants
 
 * `algorithm` is `grammatical_evolution`, `random_search` or `hill_climber`.
 * `initialiser` is `rnd`, `rvd`, `si` or `ptc2`. For the baselines, it is the sampler used to create programs.
-* Every parameter and its default is documented in `ge_init/settings.py`. Their rationale is in `docs/design.md` §4.
+* Every parameter and its default value is defined in `RunSettings` in `ge_init/config.py`. Their rationale is in the "Parameter settings" section of `docs/design.md`.
 
 **Adding a problem:** write `grammars/<name>.bnf`, subclass `ge_init.problems.base_problem.Problem`
 with a `training_fitness(phenotype) -> float` method (lower is better), and register the class in

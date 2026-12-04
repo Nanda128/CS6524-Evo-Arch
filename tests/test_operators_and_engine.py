@@ -1,11 +1,9 @@
-"""Tests for selection, variation, replacement, the evaluator, the engine and the baselines."""
-
 import math
 
 import numpy as np
 import pytest
 
-from ge_init.algorithms import ALGORITHMS_BY_NAME
+from ge_init.engine import ALGORITHMS_BY_NAME
 from ge_init.evaluation import FitnessEvaluator
 from ge_init.grammar import load_grammar_file
 from ge_init.individual import Individual
@@ -19,7 +17,7 @@ from ge_init.operators import (
     tournament_size_from_fraction,
 )
 from ge_init.problems import create_problem
-from ge_init.settings import RunSettings
+from ge_init.config import RunSettings
 
 SMALL_INITIALISER_SETTINGS = {
     "rnd": {"genome_length": 60},
@@ -41,7 +39,6 @@ def small_settings(**overrides):
     return RunSettings(**values)
 
 
-# ------------------------------------------------------------------- selection
 def test_tournament_size_and_elite_count_follow_slide_8():
     assert tournament_size_from_fraction(500, 0.01) == 5
     assert tournament_size_from_fraction(1000, 0.01) == 10
@@ -71,7 +68,6 @@ def test_tournament_of_one_is_uniform_random_selection():
     assert all(800 < picks.count(float(f)) < 1200 for f in range(4))
 
 
-# ------------------------------------------------------------------- crossover
 def test_effective_crossover_cuts_inside_the_used_regions_and_keeps_parents():
     first_parent, second_parent = list(range(0, 10)), list(range(100, 120))
     first_copy, second_copy = list(first_parent), list(second_parent)
@@ -81,19 +77,17 @@ def test_effective_crossover_cuts_inside_the_used_regions_and_keeps_parents():
         first_cut = sum(1 for codon in first_child if codon < 100)
         second_cut = sum(1 for codon in second_child if codon >= 100)
         assert 1 <= first_cut <= 4 and 1 <= second_cut <= 6
-        # No codon is lost or invented: the children hold exactly the parents' codons.
         assert sorted(first_child + second_child) == sorted(first_parent + second_parent)
     assert first_parent == first_copy and second_parent == second_copy
 
 
-# -------------------------------------------------------------------- mutation
 def test_mutation_only_changes_the_used_region_and_respects_codon_range():
     genome = [7] * 100
     rng = np.random.default_rng(4)
     mutated = integer_flip_mutation(genome, used_codons=20, mutation_rate=1.0, codon_upper_bound=65_536, rng=rng)
     assert mutated[20:] == [7] * 80
     assert all(0 <= codon < 65_536 for codon in mutated)
-    assert genome == [7] * 100  # the parent is untouched
+    assert genome == [7] * 100
 
 
 def test_default_mutation_rate_changes_about_one_codon_per_child():
@@ -106,13 +100,11 @@ def test_default_mutation_rate_changes_about_one_codon_per_child():
     assert mutation_rate_for(50, None, rate_multiplier=2.0) == pytest.approx(2 / 50)
 
 
-# ----------------------------------------------------------------- replacement
 def test_elites_are_the_best_individuals():
     population = [individual_with_fitness(f) for f in (4.0, math.inf, 0.5, 2.0)]
     assert [i.fitness for i in select_elites(population, 2)] == [0.5, 2.0]
 
 
-# ------------------------------------------------------------------- evaluator
 def test_evaluator_counts_cache_hits_and_invalid_individuals_against_the_budget():
     evaluator = FitnessEvaluator(create_problem("keijzer6"))
     first, repeat = individual_with_fitness(math.inf, "x"), individual_with_fitness(math.inf, "x")
@@ -127,7 +119,6 @@ def test_evaluator_counts_cache_hits_and_invalid_individuals_against_the_budget(
     assert invalid.fitness == math.inf
 
 
-# ---------------------------------------------------------- engine & baselines
 @pytest.mark.parametrize("initialiser", ["rnd", "rvd", "si", "ptc2"])
 def test_engine_uses_exactly_the_budget_and_is_reproducible(initialiser):
     problem = create_problem("keijzer6")
@@ -167,7 +158,6 @@ def test_baselines_use_the_same_budget_as_ge(baseline):
 
 
 def test_ge_improves_on_a_trivial_program():
-    """Sanity check: GE beats the trivial ant that only moves forward (86 food left)."""
     problem = create_problem("santa_fe_ant")
     grammar = load_grammar_file(problem.grammar_path)
     result = ALGORITHMS_BY_NAME["grammatical_evolution"](problem, grammar, small_settings(population_size=100, generations=10), seed=15)

@@ -2,5 +2,8 @@
 numpy==2.5.5
 scipy==1.18.1
 matplotlib==3.11.2
-PyYAML==6.0.4
+PyYAML
 pytest==9.2.0
+pandas>=2.2
+statsmodels>=0.14.4
+tabulate>=0.9

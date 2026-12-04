@@ -1,5 +1,3 @@
-"""Benchmark problems, looked up by the names used in the experiment configs."""
-
 from ge_init.problems.base_problem import Problem
 from ge_init.problems.multiplexer import Multiplexer11
 from ge_init.problems.santa_fe_ant import SantaFeAnt
@@ -13,8 +11,7 @@ PROBLEM_CLASSES_BY_NAME = {
 }
 
 
-def create_problem(problem_name: str, **problem_settings) -> Problem:
-    """Build a problem by name, e.g. ``create_problem("santa_fe_ant", step_limit=600)``."""
+def create_problem(problem_name, **problem_settings):
     if problem_name not in PROBLEM_CLASSES_BY_NAME:
         raise ValueError(f"Unknown problem {problem_name!r}; choose from {sorted(PROBLEM_CLASSES_BY_NAME)}")
     return PROBLEM_CLASSES_BY_NAME[problem_name](**problem_settings)

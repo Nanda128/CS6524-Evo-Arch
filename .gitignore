@@ -16,3 +16,5 @@ __pycache__/
 results_smoke/
 reports_smoke/
 *.tmp
+venv/
+results/

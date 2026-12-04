@@ -1,12 +1,8 @@
-"""Hand-traced tests for the grammar parser and the genotype-to-phenotype mapper."""
-
-
 import pytest
 
 from ge_init.grammar import parse_grammar_text
 from ge_init.mapper import map_genome_to_phenotype
 
-# The toy grammar from slide 3 of the Assignment 01 presentation.
 PRESENTATION_TOY_GRAMMAR = """
 <e>  ::= <e><op><e> | x | 1
 <op> ::= + | - | *
@@ -64,7 +60,6 @@ def test_indirect_recursion_is_detected():
 
 
 def test_presentation_worked_example(toy_grammar):
-    """Slide 3: genome [6, 4, 3, 7] maps to x+x using all four codons."""
     result = map_genome_to_phenotype([6, 4, 3, 7], toy_grammar)
     assert result.is_valid
     assert result.phenotype == "x+x"
@@ -87,7 +82,6 @@ def test_running_out_of_codons_makes_individual_invalid(toy_grammar):
 
 
 def test_wrapping_is_off(toy_grammar):
-    # With wrapping, [0] would re-read itself forever; without it the genome is invalid.
     assert not map_genome_to_phenotype([0], toy_grammar).is_valid
 
 
@@ -100,12 +94,11 @@ def test_single_choice_rules_do_not_consume_codons():
 
 
 def test_maximum_tree_depth_marks_deep_programs_invalid(toy_grammar):
-    genome = [0, 0, 1, 0, 1, 0, 1]  # x+x+x, whose left-most <e> sits at depth 3
+    genome = [0, 0, 1, 0, 1, 0, 1]
     result = map_genome_to_phenotype(genome, toy_grammar)
     assert result.phenotype == "x+x+x" and result.derivation_tree_depth == 3
     assert not map_genome_to_phenotype(genome, toy_grammar, maximum_tree_depth=2).is_valid
 
 
 def test_modulo_rule_uses_large_codons(toy_grammar):
-    # 65534 mod 3 = 2, which selects the third alternative, "1".
     assert map_genome_to_phenotype([65_534], toy_grammar).phenotype == "1"

@@ -1,42 +1,28 @@
-"""Turn the raw run files in results/ into the tables and figures used in the test report.
-
-Usage:
-    python experiments/analyse_results.py [--results results] [--output reports]
-
-Writes:
-    reports/results_summary.md      every table (descriptive statistics, tests, diagnostics)
-    reports/figures/*.png           convergence curves, box plots, diversity and sensitivity plots
-
-Every figure has a table with the same numbers in results_summary.md.
-"""
-
-from __future__ import annotations
-
 import argparse
 import json
 import math
 import sys
 import warnings
-from collections import defaultdict
 from pathlib import Path
 
 import matplotlib
 
-matplotlib.use("Agg")  # write files only; no window
-import matplotlib.pyplot as plt  # noqa: E402
-import numpy as np  # noqa: E402
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from ge_init.analysis.statistics import (  # noqa: E402
+from ge_init.stats import (
     compare_against_reference,
     descriptive_statistics,
     holm_adjusted_p_values,
     kruskal_wallis_p_value,
 )
 
-PROBLEM_ORDER = ["keijzer6", "vladislavleva4", "santa_fe_ant", "multiplexer11"]
-PROBLEM_TITLES = {
+PROBLEMS = ["keijzer6", "vladislavleva4", "santa_fe_ant", "multiplexer11"]
+TITLES = {
     "keijzer6": "Keijzer-6 (training RMSE)",
     "vladislavleva4": "Vladislavleva-4 (training RMSE)",
     "santa_fe_ant": "Santa Fe ant (food left of 89)",
@@ -45,365 +31,386 @@ PROBLEM_TITLES = {
 REGRESSION_PROBLEMS = {"keijzer6", "vladislavleva4"}
 GE_METHODS = ["GE-RND", "GE-RVD", "GE-SI", "GE-PTC2"]
 BASELINE_METHODS = ["RandomSearch", "HillClimber"]
-
-# Categorical slots 1-4 of the reference palette (validated: adjacent CVD dE >= 11.8)
-# for the four initialisers; the baselines are neutral grey and told apart by dash style.
-METHOD_STYLES = {
-    "GE-RND": dict(color="#257de0", linestyle="-"),
-    "GE-RVD": dict(color="#f47230", linestyle="-"),
-    "GE-SI": dict(color="#00b894", linestyle="-"),
-    "GE-PTC2": dict(color="#f2a600", linestyle="-"),
-    "RandomSearch": dict(color="#666666", linestyle="--"),
-    "HillClimber": dict(color="#666666", linestyle=":"),
-}
-TEXT_COLOUR, GRID_COLOUR = "#191919", "#e5e5e5"
+MAIN_EXPERIMENTS = ["main_ablation", "baselines"]
+COLOURS = {"GE-RND": "#257de0", "GE-RVD": "#f47230", "GE-SI": "#00b894", "GE-PTC2": "#f2a600",
+           "RandomSearch": "#666666", "HillClimber": "#666666"}
+LINE_STYLES = {"RandomSearch": "--", "HillClimber": ":"}
 
 
-# ---------------------------------------------------------------------- loading
-def load_runs(results_directory: Path, experiment_renames: dict[str, str] | None = None) -> list[dict]:
-    runs = []
-    for result_file in sorted(results_directory.rglob("seed_*.json")):
-        run = json.loads(result_file.read_text())
-        # JSON stored infinity as null; restore it so a run that never found a valid
-        # program ranks as the worst in every statistic.
-        if run["best_training_fitness"] is None:
-            run["best_training_fitness"] = math.inf
-        run["experiment"] = (experiment_renames or {}).get(run["experiment"], run["experiment"])
-        runs.append(run)
-    return runs
+def load_runs(results_directory, experiment_renames):
+    records = []
+    for path in sorted(Path(results_directory).rglob("seed_*.json")):
+        records.append(json.loads(path.read_text(encoding="utf-8")))
+    if not records:
+        return pd.DataFrame()
+    runs = pd.DataFrame(records).rename(columns={"algorithm_label": "method"})
+    runs["experiment"] = runs["experiment"].replace(experiment_renames)
+    runs["best_training_fitness"] = runs["best_training_fitness"].fillna(math.inf)
+    return runs.sort_values("seed", kind="stable")
 
 
-def group_final_fitness(runs, experiment_names, variant="default", key="best_training_fitness"):
-    """{problem: {method: [value per run, ordered by seed]}}"""
-    grouped = defaultdict(lambda: defaultdict(list))
-    for run in sorted(runs, key=lambda r: r["seed"]):
-        if run["experiment"] in experiment_names and run["variant"] == variant and run[key] is not None:
-            grouped[run["problem"]][run["algorithm_label"]].append(run[key])
-    return grouped
+def default_runs(runs, experiments):
+    return runs[runs["experiment"].isin(experiments) & (runs["variant"] == "default")]
 
 
-# ------------------------------------------------------------------ formatting
-def number(value, digits=4) -> str:
-    if value is None or (isinstance(value, float) and math.isnan(value)):
+def in_display_order(methods):
+    known_order = GE_METHODS + BASELINE_METHODS
+    ordered = [method for method in known_order if method in set(methods)]
+    others = sorted(set(methods) - set(known_order))
+    return ordered + others
+
+
+def problems_in(runs):
+    return [problem for problem in PROBLEMS if problem in set(runs["problem"])]
+
+
+def fitness_by_method(problem_runs, methods):
+    values = {}
+    for method in methods:
+        method_fitness = problem_runs.loc[problem_runs["method"] == method, "best_training_fitness"]
+        if len(method_fitness) > 0:
+            values[method] = method_fitness.tolist()
+    return values
+
+
+def format_number(value: float | int | np.floating | np.integer | None, digits: int = 4) -> str:
+    if value is None:
         return "–"
-    if isinstance(value, float) and math.isinf(value):
-        return "∞"
-    if isinstance(value, float) and (abs(value) >= 1e4 or (0 < abs(value) < 1e-3)):
-        return f"{value:.2e}"
-    return f"{value:.{digits}g}"
+    if isinstance(value, (float, np.floating)):
+        number = float(value)
+        if math.isnan(number):
+            return "–"
+        if math.isinf(number):
+            return "∞"
+        if abs(number) >= 1e4 or 0 < abs(number) < 1e-3:
+            return f"{number:.2e}"
+        return f"{number:.{digits}g}"
+    return f"{int(value):.{digits}g}"
 
 
-def p_value_text(p: float) -> str:
-    return "<0.001" if p < 0.001 else f"{p:.3f}"
+def format_p(p_value: float) -> str:
+    return "<0.001" if p_value < 0.001 else f"{p_value:.3f}"
 
 
-def markdown_table(header: list[str], rows: list[list]) -> str:
-    lines = ["| " + " | ".join(header) + " |", "|" + "|".join("---" for _ in header) + "|"]
-    lines += ["| " + " | ".join(str(cell) for cell in row) + " |" for row in rows]
-    return "\n".join(lines)
+def format_range(low, high):
+    return f"{format_number(low)}–{format_number(high)}"
 
 
-def ordered_methods(methods_present) -> list[str]:
-    order = GE_METHODS + BASELINE_METHODS
-    return [m for m in order if m in methods_present] + sorted(set(methods_present) - set(order))
+def format_effect(comparison):
+    return f"{comparison['effect_size']} ({comparison['direction']})"
 
 
-# ------------------------------------------------------------------- sections
-def descriptive_section(runs) -> str:
-    training = group_final_fitness(runs, {"main_ablation", "baselines"})
-    testing = group_final_fitness(runs, {"main_ablation", "baselines"}, key="best_test_fitness")
-    by_method_runs = defaultdict(list)
-    for run in runs:
-        if run["experiment"] in {"main_ablation", "baselines"}:
-            by_method_runs[(run["problem"], run["algorithm_label"])].append(run)
+def markdown_table(rows, header):
+    table = pd.DataFrame(rows, columns=header).astype(str)
+    return table.to_markdown(index=False, disable_numparse=True) + "\n"
 
+
+def descriptive_row(method, method_runs, is_regression):
+    summary = descriptive_statistics(method_runs["best_training_fitness"].tolist())
+    successful_runs = method_runs[method_runs["success"]]
+    row = [
+        method, summary["runs"],
+        format_number(summary["best"]), format_number(summary["worst"]),
+        format_number(summary["mean"]), format_number(summary["median"]),
+        format_number(summary["standard_deviation"]),
+        format_range(summary["first_quartile"], summary["third_quartile"]),
+        f"{len(successful_runs)}/{len(method_runs)}",
+        format_number(successful_runs["evaluations_to_target"].median()) if len(successful_runs) else "–",
+    ]
+    if is_regression:
+        test_fitness = method_runs["best_test_fitness"].dropna()
+        row.append(format_number(test_fitness.median()) if len(test_fitness) else "–")
+    return row
+
+
+def descriptive_section(runs):
+    main = default_runs(runs, MAIN_EXPERIMENTS)
     text = ["## 1. Final best training fitness (lower is better; Runs = seeded runs per method)\n"]
-    for problem in [p for p in PROBLEM_ORDER if p in training]:
+    for problem in problems_in(main):
+        problem_runs = main[main["problem"] == problem]
+        is_regression = problem in REGRESSION_PROBLEMS
         rows = []
-        for method in ordered_methods(training[problem]):
-            summary = descriptive_statistics(training[problem][method])
-            method_runs = by_method_runs[(problem, method)]
-            successes = [r for r in method_runs if r["success"]]
-            evaluations_to_target = [r["evaluations_to_target"] for r in successes]
-            row = [method, summary["runs"], number(summary["best"]), number(summary["worst"]), number(summary["mean"]),
-                   number(summary["median"]), number(summary["standard_deviation"]),
-                   f"{number(summary['first_quartile'])}–{number(summary['third_quartile'])}",
-                   f"{len(successes)}/{len(method_runs)}",
-                   number(float(np.median(evaluations_to_target))) if evaluations_to_target else "–"]
-            if problem in REGRESSION_PROBLEMS:
-                row.append(number(float(np.median(testing[problem][method]))) if testing[problem][method] else "–")
-            rows.append(row)
+        for method in in_display_order(problem_runs["method"].unique()):
+            rows.append(descriptive_row(method, problem_runs[problem_runs["method"] == method], is_regression))
         header = ["Method", "Runs", "Best", "Worst", "Mean", "Median", "Std", "IQR", "Successes",
                   "Median evals to target"]
-        if problem in REGRESSION_PROBLEMS:
+        if is_regression:
             header.append("Median test RMSE")
-        success_threshold = by_method_runs[(problem, ordered_methods(training[problem])[0])][0]["success_threshold"]
-        text.append(f"### {PROBLEM_TITLES[problem]}\n\nSuccess = best training fitness ≤ {success_threshold}.\n")
-        text.append(markdown_table(header, rows) + "\n")
+        threshold = problem_runs["success_threshold"].iloc[0]
+        text.append(f"### {TITLES[problem]}\n\nSuccess = best training fitness ≤ {threshold}.\n")
+        text.append(markdown_table(rows, header))
     return "\n".join(text)
 
 
-def initialiser_tests_section(runs) -> str:
-    training = group_final_fitness(runs, {"main_ablation"})
-    text = ["## 2. Do the initialisers differ? (RQ1)\n",
-            "Kruskal–Wallis across the four initialisers, then each initialiser against GE-RND with a two-sided "
-            "Mann–Whitney U (Wilcoxon rank-sum) test, Holm-corrected within each problem. A12 is the probability "
-            "that a run of the method beats a run of GE-RND (0.5 = no difference).\n"]
+def initialiser_tests_section(runs):
+    ablation = default_runs(runs, ["main_ablation"])
     rows = []
-    for problem in [p for p in PROBLEM_ORDER if p in training]:
-        groups = {m: training[problem][m] for m in GE_METHODS if m in training[problem]}
+    for problem in problems_in(ablation):
+        groups = fitness_by_method(ablation[ablation["problem"] == problem], GE_METHODS)
         kruskal_p = kruskal_wallis_p_value(*groups.values())
         for comparison in compare_against_reference(groups, "GE-RND"):
-            rows.append([problem, p_value_text(kruskal_p), comparison["method"], p_value_text(comparison["p_value"]),
-                         p_value_text(comparison["holm_adjusted_p_value"]), "yes" if comparison["significant"] else "no",
-                         f"{comparison['a12_method_better']:.2f}", f"{comparison['effect_size']} ({comparison['direction']})"])
-    text.append(markdown_table(["Problem", "Kruskal–Wallis p", "Method vs GE-RND", "p", "Holm p",
-                                "Significant (α=0.05)", "A12", "Effect"], rows) + "\n")
-    return "\n".join(text)
+            rows.append([problem, format_p(kruskal_p), comparison["method"], format_p(comparison["p_value"]),
+                         format_p(comparison["holm_adjusted_p_value"]),
+                         "yes" if comparison["significant"] else "no",
+                         f"{comparison['a12_method_better']:.2f}", format_effect(comparison)])
+    header = ["Problem", "Kruskal–Wallis p", "Method vs GE-RND", "p", "Holm p", "Significant (α=0.05)",
+              "A12", "Effect"]
+    return ("## 2. Do the initialisers differ? (RQ1)\n\n"
+            "Kruskal–Wallis across the four initialisers, then each initialiser against GE-RND with a two-sided "
+            "Mann–Whitney U (Wilcoxon rank-sum) test, Holm-corrected within each problem. A12 is the probability "
+            "that a run of the method beats a run of GE-RND (0.5 = no difference).\n\n"
+            + markdown_table(rows, header))
 
 
-def baseline_tests_section(runs) -> str:
-    training = group_final_fitness(runs, {"main_ablation", "baselines"})
-    text = ["## 3. Does GE beat the baselines? (RQ4)\n",
-            "Each GE variant against random search and against the hill climber (same budget, same seeds), "
-            "Mann–Whitney U with Holm correction over the 8 comparisons per problem.\n"]
+def baseline_tests_section(runs):
+    main = default_runs(runs, MAIN_EXPERIMENTS)
     rows = []
-    for problem in [p for p in PROBLEM_ORDER if p in training]:
+    for problem in problems_in(main):
+        problem_runs = main[main["problem"] == problem]
         comparisons = []
         for baseline in BASELINE_METHODS:
-            if baseline not in training[problem]:
-                continue
-            groups = {m: training[problem][m] for m in GE_METHODS if m in training[problem]}
-            groups[baseline] = training[problem][baseline]
-            comparisons += compare_against_reference(groups, baseline)
-        adjusted = holm_adjusted_p_values([c["p_value"] for c in comparisons]) if comparisons else []
-        for comparison, holm_p in zip(comparisons, adjusted):
-            rows.append([problem, comparison["method"], comparison["reference"], p_value_text(holm_p),
+            groups = fitness_by_method(problem_runs, GE_METHODS + [baseline])
+            if baseline in groups:
+                comparisons.extend(compare_against_reference(groups, baseline))
+        holm_p_values = holm_adjusted_p_values([comparison["p_value"] for comparison in comparisons])
+        for comparison, holm_p in zip(comparisons, holm_p_values):
+            rows.append([problem, comparison["method"], comparison["reference"], format_p(holm_p),
                          "yes" if holm_p < 0.05 else "no", f"{comparison['a12_method_better']:.2f}",
-                         f"{comparison['effect_size']} ({comparison['direction']})"])
-    text.append(markdown_table(["Problem", "GE method", "Baseline", "Holm p", "Significant", "A12 (GE better)", "Effect"],
-                               rows) + "\n")
-    return "\n".join(text)
+                         format_effect(comparison)])
+    header = ["Problem", "GE method", "Baseline", "Holm p", "Significant", "A12 (GE better)", "Effect"]
+    return ("## 3. Does GE beat the baselines? (RQ4)\n\n"
+            "Each GE variant against random search and against the hill climber (same budget, same seeds), "
+            "Mann–Whitney U with Holm correction over the 8 comparisons per problem.\n\n"
+            + markdown_table(rows, header))
 
 
-def generation_zero_section(runs) -> str:
-    text = ["## 4. Generation-0 diagnostics (RQ2), mean over all runs\n",
-            "Invalid and unique fractions are of the whole population; size and depth are of valid individuals. "
-            "'Resampled' is the mean number of candidates rejected per run (invalid + duplicate); 'Duplicates kept' "
-            "counts duplicates accepted after the attempt limit.\n"]
+def generation_zero_table(runs):
+    ablation = runs[(runs["experiment"] == "main_ablation") & runs["generation_zero_diagnostics"].notna()]
+    diagnostics = pd.json_normalize(ablation["generation_zero_diagnostics"].tolist())
+    diagnostics["problem"] = ablation["problem"].to_numpy()
+    diagnostics["method"] = ablation["method"].to_numpy()
+    diagnostics["best_fitness"] = diagnostics["best_fitness"].fillna(math.inf)
+    diagnostics["resampled"] = (diagnostics["initialisation.invalid_candidates_rejected"]
+                                + diagnostics["initialisation.duplicate_candidates_rejected"])
+    diagnostics["duplicates_kept"] = diagnostics["initialisation.duplicates_accepted_after_giving_up"]
+    grouped = diagnostics.groupby(["problem", "method"])
+    means = grouped[["invalid_fraction", "unique_phenotype_fraction", "tree_nodes_mean", "tree_nodes_std",
+                     "tree_depth_mean", "genome_length_mean", "best_fitness", "resampled", "duplicates_kept"]].mean()
+    means["median_best_fitness"] = grouped["best_fitness"].median()
+    return means
+
+
+def generation_zero_section(runs):
+    means = generation_zero_table(runs)
     rows = []
-    grouped = defaultdict(list)
-    for run in runs:
-        if run["experiment"] == "main_ablation" and run["generation_zero_diagnostics"]:
-            grouped[(run["problem"], run["algorithm_label"])].append(run["generation_zero_diagnostics"])
-    for problem in PROBLEM_ORDER:
+    for problem in PROBLEMS:
         for method in GE_METHODS:
-            diagnostics = grouped.get((problem, method))
-            if not diagnostics:
+            if (problem, method) not in means.index:
                 continue
-
-            def mean_of(key):
-                values = [d[key] for d in diagnostics if d[key] is not None]
-                return float(np.mean(values)) if values else None
-
-            rejected = np.mean([d["initialisation"]["invalid_candidates_rejected"] + d["initialisation"]["duplicate_candidates_rejected"]
-                                for d in diagnostics])
-            duplicates_kept = np.mean([d["initialisation"]["duplicates_accepted_after_giving_up"] for d in diagnostics])
-            median_best = float(np.median([d["best_fitness"] if d["best_fitness"] is not None else math.inf for d in diagnostics]))
-            rows.append([problem, method, f"{mean_of('invalid_fraction'):.1%}", f"{mean_of('unique_phenotype_fraction'):.1%}",
-                         number(mean_of("tree_nodes_mean"), 3), number(mean_of("tree_nodes_std"), 3),
-                         number(mean_of("tree_depth_mean"), 3), number(mean_of("genome_length_mean"), 3),
-                         number(median_best), number(float(rejected), 3), number(float(duplicates_kept), 3)])
-    text.append(markdown_table(["Problem", "Method", "Invalid", "Unique", "Nodes (mean)", "Nodes (sd)", "Depth (mean)",
-                                "Genome length", "Median best gen-0 fitness", "Resampled", "Duplicates kept"], rows) + "\n")
-    return "\n".join(text)
+            row = means.loc[(problem, method)]
+            rows.append([problem, method, f"{row['invalid_fraction']:.1%}", f"{row['unique_phenotype_fraction']:.1%}",
+                         format_number(row["tree_nodes_mean"], 3), format_number(row["tree_nodes_std"], 3),
+                         format_number(row["tree_depth_mean"], 3), format_number(row["genome_length_mean"], 3),
+                         format_number(row["best_fitness"]), format_number(row["median_best_fitness"]),
+                         format_number(row["resampled"], 3), format_number(row["duplicates_kept"], 3)])
+    header = ["Problem", "Method", "Invalid", "Unique", "Nodes (mean)", "Nodes (sd)", "Depth (mean)",
+              "Genome length", "Mean best gen-0", "Median best gen-0", "Resampled", "Duplicates kept"]
+    return ("## 4. Generation-0 diagnostics (RQ2), mean over all runs\n\n"
+            "Invalid and unique fractions are of the whole population; size and depth are of valid individuals. "
+            "'Mean best gen-0' is the measure Nicolau (2017, Table 5) reports. 'Resampled' is the mean number of "
+            "candidates rejected per run (invalid + duplicate); 'Duplicates kept' counts duplicates accepted after "
+            "the attempt limit.\n\n"
+            + markdown_table(rows, header))
 
 
-def sensitivity_section(runs) -> str:
-    grouped = defaultdict(lambda: defaultdict(list))
-    variant_order = []
-    for run in sorted(runs, key=lambda r: r["seed"]):
-        if run["experiment"] == "sensitivity":
-            grouped[run["problem"]][run["variant"]].append(run["best_training_fitness"])
-            if run["variant"] not in variant_order:
-                variant_order.append(run["variant"])
-    if not grouped:
+def sensitivity_values(runs, problem):
+    problem_runs = runs[(runs["experiment"] == "sensitivity") & (runs["problem"] == problem)]
+    values = {}
+    for variant in problem_runs["variant"].unique():
+        values[variant] = problem_runs.loc[problem_runs["variant"] == variant, "best_training_fitness"].tolist()
+    return values
+
+
+def sensitivity_section(runs):
+    sensitivity = runs[runs["experiment"] == "sensitivity"]
+    if sensitivity.empty:
         return ""
-    text = ["## 5. Parameter sensitivity (RQ5), GE-RVD, one parameter changed at a time\n",
-            "Each variant against the default setting: Mann–Whitney U, Holm-corrected within each problem. "
-            "A12 is the probability that a run of the variant beats a run with the defaults.\n"]
     rows = []
-    for problem in [p for p in PROBLEM_ORDER if p in grouped]:
-        comparisons = {c["method"]: c for c in compare_against_reference(dict(grouped[problem]), "default")}
-        for variant in variant_order:
-            values = grouped[problem][variant]
-            summary = descriptive_statistics(values)
-            comparison = comparisons.get(variant)
-            rows.append([problem, variant, number(summary["median"]),
-                         f"{number(summary['first_quartile'])}–{number(summary['third_quartile'])}",
-                         p_value_text(comparison["holm_adjusted_p_value"]) if comparison else "–",
-                         f"{comparison['a12_method_better']:.2f}" if comparison else "–",
-                         f"{comparison['effect_size']} ({comparison['direction']})" if comparison else "reference"])
-    text.append(markdown_table(["Problem", "Variant", "Median", "IQR", "Holm p vs default", "A12", "Effect"], rows) + "\n")
-    return "\n".join(text)
+    for problem in problems_in(sensitivity):
+        values = sensitivity_values(runs, problem)
+        comparisons = {comparison["method"]: comparison
+                       for comparison in compare_against_reference(values, "default")}
+        for variant, variant_values in values.items():
+            summary = descriptive_statistics(variant_values)
+            row = [problem, variant, format_number(summary["median"]),
+                   format_range(summary["first_quartile"], summary["third_quartile"])]
+            if variant in comparisons:
+                comparison = comparisons[variant]
+                row += [format_p(comparison["holm_adjusted_p_value"]), f"{comparison['a12_method_better']:.2f}",
+                        format_effect(comparison)]
+            else:
+                row += ["–", "–", "reference"]
+            rows.append(row)
+    header = ["Problem", "Variant", "Median", "IQR", "Holm p vs default", "A12", "Effect"]
+    return ("## 5. Parameter sensitivity (RQ5), GE-RVD, one parameter changed at a time\n\n"
+            "Each variant against the default setting: Mann–Whitney U, Holm-corrected within each problem. "
+            "A12 is the probability that a run of the variant beats a run with the defaults.\n\n"
+            + markdown_table(rows, header))
 
 
-# ---------------------------------------------------------------------- figures
-def style_axes(axes, title: str) -> None:
-    axes.set_title(title, fontsize=10, color=TEXT_COLOUR, loc="left")
-    axes.grid(True, color=GRID_COLOUR, linewidth=0.6)
+def style_axes(axes, title, x_label, y_label):
+    axes.set_title(title, fontsize=10, loc="left")
+    axes.set_xlabel(x_label, fontsize=9)
+    axes.set_ylabel(y_label, fontsize=9)
+    axes.grid(True, color="#e5e5e5", linewidth=0.6)
     axes.set_axisbelow(True)
-    for side in ("top", "right"):
-        axes.spines[side].set_visible(False)
-    for side in ("left", "bottom"):
-        axes.spines[side].set_color("#9c9c9c")
-    axes.tick_params(colors="#666666", labelsize=8)
+    axes.spines[["top", "right"]].set_visible(False)
+    axes.tick_params(labelsize=8)
 
 
-def best_so_far_on_grid(trace, evaluation_grid) -> np.ndarray:
-    """Turn a (evaluations, best) improvement trace into best-so-far values on a fixed grid."""
-    trace_evaluations = np.array([point[0] for point in trace])
-    trace_fitness = np.array([math.inf if point[1] is None else point[1] for point in trace], dtype=float)
-    positions = np.searchsorted(trace_evaluations, evaluation_grid, side="right") - 1
+def save_figure(figure, path, legend_columns=0):
+    if legend_columns > 0:
+        handles, labels = figure.axes[0].get_legend_handles_labels()
+        figure.legend(handles, labels, loc="upper center", ncol=legend_columns, frameon=False, fontsize=9)
+        figure.tight_layout(rect=(0, 0, 1, 0.95))
+    else:
+        figure.tight_layout()
+    figure.savefig(path, dpi=150)
+    plt.close(figure)
+
+
+def best_so_far_on_grid(trace, grid):
+    trace_evaluations = np.array([evaluations for evaluations, _ in trace])
+    trace_fitness = np.array([math.inf if fitness is None else fitness for _, fitness in trace], dtype=float)
+    positions = np.searchsorted(trace_evaluations, grid, side="right") - 1
     values = np.where(positions >= 0, trace_fitness[np.clip(positions, 0, None)], np.nan)
     values[~np.isfinite(values)] = np.nan
     return values
 
 
-def plot_convergence(runs, figure_directory: Path) -> None:
+def median_and_quartiles(curves):
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        median = np.nanmedian(curves, axis=0)
+        lower, upper = np.nanpercentile(curves, [25, 75], axis=0)
+    return median, lower, upper
+
+
+def plot_convergence(runs, folder):
+    main = runs[runs["experiment"].isin(MAIN_EXPERIMENTS)]
     figure, all_axes = plt.subplots(2, 2, figsize=(11, 8))
-    for axes, problem in zip(all_axes.flat, PROBLEM_ORDER):
-        problem_runs = [r for r in runs if r["problem"] == problem and r["experiment"] in {"main_ablation", "baselines"}]
-        if not problem_runs:
+    for axes, problem in zip(all_axes.flat, PROBLEMS):
+        problem_runs = main[main["problem"] == problem]
+        if problem_runs.empty:
             axes.set_visible(False)
             continue
-        budget = problem_runs[0]["evaluation_budget"]
-        evaluation_grid = np.linspace(1, budget, 200)
-        for method in ordered_methods({r["algorithm_label"] for r in problem_runs}):
-            curves = np.array([best_so_far_on_grid(r["best_so_far_trace"], evaluation_grid)
-                               for r in problem_runs if r["algorithm_label"] == method])
-            with warnings.catch_warnings():  # early grid points can be all-NaN (no valid program yet)
-                warnings.simplefilter("ignore", RuntimeWarning)
-                median = np.nanmedian(curves, axis=0)
-                lower, upper = np.nanpercentile(curves, [25, 75], axis=0)
-            style = METHOD_STYLES.get(method, dict(color="#191919", linestyle="-"))
-            axes.plot(evaluation_grid, median, linewidth=2, label=method, **style)
-            axes.fill_between(evaluation_grid, lower, upper, color=style["color"], alpha=0.12, linewidth=0)
+        grid = np.linspace(1, problem_runs["evaluation_budget"].iloc[0], 200)
+        for method in in_display_order(problem_runs["method"].unique()):
+            traces = problem_runs.loc[problem_runs["method"] == method, "best_so_far_trace"]
+            curves = np.array([best_so_far_on_grid(trace, grid) for trace in traces])
+            median, lower, upper = median_and_quartiles(curves)
+            colour = COLOURS.get(method, "#191919")
+            axes.plot(grid, median, linewidth=2, label=method, color=colour, linestyle=LINE_STYLES.get(method, "-"))
+            axes.fill_between(grid, lower, upper, color=colour, alpha=0.12, linewidth=0)
         if problem in REGRESSION_PROBLEMS:
             axes.set_yscale("log")
-        axes.set_xlabel("Fitness evaluations", fontsize=9, color=TEXT_COLOUR)
-        axes.set_ylabel("Best-so-far fitness (median, IQR band)", fontsize=9, color=TEXT_COLOUR)
-        style_axes(axes, PROBLEM_TITLES[problem])
-    handles, labels = all_axes.flat[0].get_legend_handles_labels()
-    figure.legend(handles, labels, loc="upper center", ncol=6, frameon=False, fontsize=9)
-    figure.tight_layout(rect=(0, 0, 1, 0.95))
-    figure.savefig(figure_directory / "convergence.png", dpi=150)
-    plt.close(figure)
+        style_axes(axes, TITLES[problem], "Fitness evaluations", "Best-so-far fitness (median, IQR band)")
+    save_figure(figure, folder / "convergence.png", legend_columns=6)
 
 
-def plot_final_fitness_boxplots(runs, figure_directory: Path) -> None:
-    training = group_final_fitness(runs, {"main_ablation", "baselines"})
+def plot_final_fitness_boxplots(runs, folder):
+    main = default_runs(runs, MAIN_EXPERIMENTS)
     figure, all_axes = plt.subplots(2, 2, figsize=(11, 8))
-    for axes, problem in zip(all_axes.flat, PROBLEM_ORDER):
-        if problem not in training:
+    for axes, problem in zip(all_axes.flat, PROBLEMS):
+        problem_runs = main[main["problem"] == problem]
+        if problem_runs.empty:
             axes.set_visible(False)
             continue
-        methods = ordered_methods(training[problem])
-        data = [np.array(training[problem][m], dtype=float) for m in methods]
-        data = [values[np.isfinite(values)] for values in data]
-        boxes = axes.boxplot(data, patch_artist=True, widths=0.55, medianprops=dict(color=TEXT_COLOUR, linewidth=1.5),
-                             flierprops=dict(marker="o", markersize=4, markerfacecolor="none", markeredgecolor="#9c9c9c"))
-        for patch, method in zip(boxes["boxes"], methods):
-            patch.set_facecolor(METHOD_STYLES.get(method, {}).get("color", "#9c9c9c"))
-            patch.set_alpha(0.55)
-            patch.set_edgecolor("#666666")
+        methods = in_display_order(problem_runs["method"].unique())
+        finite_values = []
+        for method in methods:
+            fitness = problem_runs.loc[problem_runs["method"] == method, "best_training_fitness"]
+            finite_values.append(fitness[np.isfinite(fitness)].to_numpy())
+        boxes = axes.boxplot(finite_values, patch_artist=True, widths=0.55,
+                             medianprops={"color": "#191919", "linewidth": 1.5})
+        for box, method in zip(boxes["boxes"], methods):
+            box.set(facecolor=COLOURS.get(method, "#9c9c9c"), alpha=0.55, edgecolor="#666666")
         axes.set_xticks(range(1, len(methods) + 1), methods, rotation=25, fontsize=8)
         if problem in REGRESSION_PROBLEMS:
             axes.set_yscale("log")
-        axes.set_ylabel("Final best training fitness", fontsize=9, color=TEXT_COLOUR)
-        style_axes(axes, PROBLEM_TITLES[problem])
-    figure.tight_layout()
-    figure.savefig(figure_directory / "final_fitness_boxplots.png", dpi=150)
-    plt.close(figure)
+        style_axes(axes, TITLES[problem], "", "Final best training fitness")
+    save_figure(figure, folder / "final_fitness_boxplots.png")
 
 
-def plot_diversity_over_generations(runs, figure_directory: Path) -> None:
+def plot_diversity_over_generations(runs, folder):
+    ablation = runs[runs["experiment"] == "main_ablation"]
     figure, all_axes = plt.subplots(2, 2, figsize=(11, 8))
-    for axes, problem in zip(all_axes.flat, PROBLEM_ORDER):
+    for axes, problem in zip(all_axes.flat, PROBLEMS):
         for method in GE_METHODS:
-            histories = [r["generation_history"] for r in runs if r["experiment"] == "main_ablation"
-                         and r["problem"] == problem and r["algorithm_label"] == method]
-            if not histories:
+            histories = ablation.loc[(ablation["problem"] == problem) & (ablation["method"] == method),
+            "generation_history"]
+            if histories.empty:
                 continue
-            unique_fraction = np.array([[g["unique_phenotype_fraction"] for g in history] for history in histories])
-            axes.plot(np.arange(unique_fraction.shape[1]), np.median(unique_fraction, axis=0), linewidth=2,
-                      label=method, **METHOD_STYLES[method])
+            unique_fraction = np.array([[generation["unique_phenotype_fraction"] for generation in history]
+                                        for history in histories])
+            axes.plot(np.median(unique_fraction, axis=0), linewidth=2, label=method, color=COLOURS[method])
         axes.set_ylim(0, 1.02)
-        axes.set_xlabel("Generation", fontsize=9, color=TEXT_COLOUR)
-        axes.set_ylabel("Unique programs / population (median)", fontsize=9, color=TEXT_COLOUR)
-        style_axes(axes, PROBLEM_TITLES[problem].split(" (")[0])
-    handles, labels = all_axes.flat[0].get_legend_handles_labels()
-    figure.legend(handles, labels, loc="upper center", ncol=4, frameon=False, fontsize=9)
-    figure.tight_layout(rect=(0, 0, 1, 0.95))
-    figure.savefig(figure_directory / "diversity_over_generations.png", dpi=150)
-    plt.close(figure)
+        style_axes(axes, TITLES[problem].split(" (")[0], "Generation", "Unique programs / population (median)")
+    save_figure(figure, folder / "diversity_over_generations.png", legend_columns=4)
 
 
-def plot_sensitivity(runs, figure_directory: Path) -> None:
-    sensitivity_runs = [r for r in runs if r["experiment"] == "sensitivity"]
-    problems = [p for p in PROBLEM_ORDER if any(r["problem"] == p for r in sensitivity_runs)]
+def plot_sensitivity(runs, folder):
+    problems = problems_in(runs[runs["experiment"] == "sensitivity"])
     if not problems:
         return
     figure, all_axes = plt.subplots(1, len(problems), figsize=(5.5 * len(problems), 5), squeeze=False)
     for axes, problem in zip(all_axes.flat, problems):
-        variants = []
-        for run in sorted(sensitivity_runs, key=lambda r: r["seed"]):
-            if run["problem"] == problem and run["variant"] not in variants:
-                variants.append(run["variant"])
-        for row, variant in enumerate(variants):
-            values = np.array([r["best_training_fitness"] for r in sensitivity_runs
-                               if r["problem"] == problem and r["variant"] == variant], dtype=float)
-            lower, median, upper = np.percentile(values, [25, 50, 75])
+        values = sensitivity_values(runs, problem)
+        for row, (variant, variant_values) in enumerate(values.items()):
+            lower, median, upper = np.percentile(np.array(variant_values, dtype=float), [25, 50, 75])
             colour = "#191919" if variant == "default" else "#257de0"
             axes.plot([lower, upper], [row, row], color=colour, linewidth=2)
             axes.plot(median, row, "o", color=colour, markersize=8, markeredgecolor="white", markeredgewidth=2)
-        axes.set_yticks(range(len(variants)), variants, fontsize=8)
+        axes.set_yticks(range(len(values)), list(values), fontsize=8)
         axes.invert_yaxis()
-        axes.set_xlabel("Final best training fitness (median and IQR)", fontsize=9, color=TEXT_COLOUR)
         if problem in REGRESSION_PROBLEMS:
             axes.set_xscale("log")
-        style_axes(axes, PROBLEM_TITLES[problem])
-    figure.tight_layout()
-    figure.savefig(figure_directory / "sensitivity.png", dpi=150)
-    plt.close(figure)
+        style_axes(axes, TITLES[problem], "Final best training fitness (median and IQR)", "")
+    save_figure(figure, folder / "sensitivity.png")
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+def main():
+    parser = argparse.ArgumentParser(description="Build the results tables and figures from results/*.json.")
     parser.add_argument("--results", type=Path, default=Path("results"))
     parser.add_argument("--output", type=Path, default=Path("reports"))
     parser.add_argument("--treat-experiment-as", nargs=2, action="append", default=[], metavar=("NAME", "AS"),
                         help="analyse runs of experiment NAME as if they were AS, e.g. smoke_test main_ablation")
-    arguments = parser.parse_args()
+    args = parser.parse_args()
 
-    runs = load_runs(arguments.results, dict(arguments.treat_experiment_as))
-    if not runs:
-        sys.exit(f"No result files found under {arguments.results}")
-    figure_directory = arguments.output / "figures"
-    figure_directory.mkdir(parents=True, exist_ok=True)
+    runs = load_runs(args.results, dict(args.treat_experiment_as))
+    if runs.empty:
+        sys.exit(f"No result files found under {args.results}")
+    figure_folder = args.output / "figures"
+    figure_folder.mkdir(parents=True, exist_ok=True)
 
-    sections = ["# GE-Init results summary\n",
-                "Generated by `experiments/analyse_results.py` from the JSON files in `results/`. "
-                f"{len(runs)} runs loaded. Figures are in `reports/figures/`.\n",
-                descriptive_section(runs), initialiser_tests_section(runs), baseline_tests_section(runs),
-                generation_zero_section(runs), sensitivity_section(runs)]
-    (arguments.output / "results_summary.md").write_text("\n".join(section for section in sections if section))
+    sections = [
+        "# GE-Init results summary\n",
+        f"Generated by `experiments/analyse_results.py` from the JSON files in `results/`. "
+        f"{len(runs)} runs loaded. Figures are in `reports/figures/`.\n",
+        descriptive_section(runs),
+        initialiser_tests_section(runs),
+        baseline_tests_section(runs),
+        generation_zero_section(runs),
+        sensitivity_section(runs),
+    ]
+    summary_text = "\n".join(section for section in sections if section)
+    (args.output / "results_summary.md").write_text(summary_text, encoding="utf-8")
 
-    plot_convergence(runs, figure_directory)
-    plot_final_fitness_boxplots(runs, figure_directory)
-    plot_diversity_over_generations(runs, figure_directory)
-    plot_sensitivity(runs, figure_directory)
-    print(f"Wrote {arguments.output / 'results_summary.md'} and figures in {figure_directory}")
+    plot_convergence(runs, figure_folder)
+    plot_final_fitness_boxplots(runs, figure_folder)
+    plot_diversity_over_generations(runs, figure_folder)
+    plot_sensitivity(runs, figure_folder)
+    print(f"Wrote {args.output / 'results_summary.md'} and figures in {figure_folder}")
 
 
 if __name__ == "__main__":
