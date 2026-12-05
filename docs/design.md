@@ -1,19 +1,18 @@
 # GE-Init: Design Documentation
 
-GE-Init is a Grammatical Evolution (GE) system written from scratch in Python to answer one
-question: **does the way GE creates its initial population change how well it searches?** It compares
-four initialisers (RND, RVD, SI and PTC2) on four benchmarks of different kinds: Keijzer-6 and
-Vladislavleva-4 (regression), the Santa Fe ant (control) and the 11-multiplexer (Boolean logic). Every
-method gets the same seeds, grammar and evaluation budget, so the initialiser is the only thing that
-changes. Settings, run counts and the per-grammar calibration of the initialisers are copied from
-Nicolau (2017) rather than tuned, so our results can be compared with his.
+GE-Init is a Grammatical Evolution (GE) system we wrote from scratch in Python. We use it to test
+whether the way GE builds its initial population affects how well it searches. We compare four
+initialisers (RND, RVD, SI and PTC2) on four benchmarks: Keijzer-6 and Vladislavleva-4 (regression),
+the Santa Fe ant (control) and the 11-multiplexer (Boolean logic). Each method runs with the same
+seeds, grammar and evaluation budget. We took the settings, run counts and per-grammar calibration of
+the initialisers from Nicolau (2017) instead of tuning them, so our results can be compared with his.
 
-A problem is just *a grammar plus a fitness function*: the engine, operators and initialisers never
-know which problem they are solving. An individual is a list of integer codons; the mapper turns it
-into a program using the grammar, and the problem scores the program (lower is better, 0 is perfect).
-Python was chosen because both of us know it well and NumPy lets each program be scored on the whole
-data set in one call. No EA framework is used; NumPy, SciPy, statsmodels, pandas, matplotlib and
-PyYAML handle maths, statistics, analysis, plots and configs. Results and analysis are in the
+Each problem is defined by a grammar and a fitness function, and the engine, operators and
+initialisers do not depend on which problem is being run. An individual is a list of integer codons.
+The mapper turns it into a program using the grammar, and the problem scores the program (lower is
+better, 0 is perfect). We used Python because we both know it well, and NumPy lets us score a program
+on the whole data set in one call. We did not use an EA framework; NumPy, SciPy, statsmodels, pandas,
+matplotlib and PyYAML handle maths, statistics, analysis, plots and configs. Results and analysis are in the
 [test report](test_report.md); how to run everything is in the [README](../README.md).
 
 ## Architecture
@@ -51,17 +50,19 @@ flowchart TD
 | Representation | Variable-length list of integer codons in [0, 65536) | Ryan, Collins and O'Neill (1998); 16-bit codons avoid mod bias (with 8-bit codons and 11 choices, some choices would be 4% more likely) |
 | Mapping | Expand the left-most non-terminal; choose alternative `codon mod k`; single-choice rules use no codon; wrapping off; codons run out or depth > 30 → invalid (fitness ∞) | Ryan et al. (1998); wrapping off as in Nicolau (2017), so RND's invalid individuals stay visible |
 | Fitness | Keijzer-6, Vladislavleva-4: training RMSE (test RMSE reported, never selected on). Santa Fe ant: food left of 89 in 400 steps. 11-multiplexer: wrong cases out of 2,048. Protected `pdiv`, `psqrt`, `plog` | Keijzer (2003); Vladislavleva et al. (2009); Koza (1992). No linear scaling, so every initialiser faces the same landscape |
-| Initialisation | **RND**: random fixed-length genomes. **RVD**: RND, redrawing invalid or duplicate programs. **SI**: ramped half-and-half derivation trees over a depth range. **PTC2**: Nicolau's refined PTC2, which grows a tree to a uniformly drawn number of expansions, choosing a recursive production only if it, and the minimum expansions every other open branch still needs, fit within that number; no depth limit. SI and PTC2 encode each tree as codons, add a 50% random tail and keep repeated programs (as in Nicolau's main experiments; rejecting them was his separate SIVD/PTC2VD variant, which did slightly worse, §5.6). All four are calibrated per grammar so they sample the same program sizes (see *Initialiser calibration* below) | Ryan et al. (1998); Nicolau (2017); Ryan and Azad (2003); Luke (2000), Harper (2010) |
+| Initialisation | **RND**: random fixed-length genomes. **RVD**: like RND, but invalid or duplicate programs are redrawn. **SI**: ramped half-and-half derivation trees over a range of depths. **PTC2**: Nicolau's refined PTC2, which grows a tree towards a randomly drawn size and only picks a recursive production if the tree can still be finished within that size. SI and PTC2 trees are encoded as codons with a 50% random tail. All four are calibrated per grammar (see *Initialiser calibration*) | Ryan et al. (1998); Nicolau (2017); Ryan and Azad (2003); Luke (2000), Harper (2010) |
 | Selection | Tournament, size 1% of the population; invalid individuals (fitness ∞) lose to any valid one | Nicolau (2017) |
 | Crossover | Effective one-point, p = 0.5: each parent is cut inside the part of the genome the mapper actually read | Rate from Nicolau (2017), Table 2; the paper does not give the crossover type, so effective one-point is our choice |
 | Mutation | Int-flip on the used codons, rate 1 / used length (about one change per child) | Nicolau (2017), Table 2, gives 1 / *l* with *l* the genotype length; applying it to the used part only is our interpretation |
-| Replacement | Generational with 1% elitism | Best is never lost |
+| Replacement | Generational with 1% elitism | The best individual always survives |
 | Termination | 50 generations; no early stopping (evaluations-to-target is read from the best-so-far trace) | Same budget for every run |
-| Budget | 25,250 evaluations (population 500) or 50,500 (population 1,000); every evaluation counts, including cache hits | Otherwise methods with more duplicates would get free extra search |
+| Budget | 25,250 evaluations (population 500) or 50,500 (population 1,000); every evaluation counts, including cache hits | Methods that produce more duplicates would otherwise get extra search for free |
 | Baselines | Random search and a (1+1) hill climber with restarts after 2,000 evaluations without improvement, both sampling programs with PTC2 at the same budget | Langdon and Poli (1998) |
 
-Every SI and PTC2 genome maps back to the exact tree it was built from (unit-tested for every
-grammar). All randomness comes from one seeded NumPy generator, so a config and a seed reproduce a run.
+SI and PTC2 keep duplicate programs, as in Nicolau's main experiments. He also tried versions that
+reject duplicates (SIVD and PTC2VD), which did slightly worse (§5.6). Our tests check that every SI
+and PTC2 genome maps back to the exact tree it was built from, for every grammar. All randomness
+comes from one seeded NumPy generator, so rerunning a config with the same seed gives the same result.
 
 ## Parameter settings
 
@@ -81,10 +82,10 @@ Nicolau (2017, §4 and Tables 3, 11–12) set each initialiser per grammar so th
 same range of program sizes. We follow his rule. SI ramps from the grammar's minimum depth over three
 depth levels (two for Vladislavleva-4, as he did). RND and RVD genomes are as long as the largest tree
 within SI's maximum depth needs, and PTC2's target size ranges from the fewest to the most codons a
-tree within that depth can use. PTC2 has no depth limit of its own, as in Nicolau's setup, and never
-grows past its target size (unit-tested), so every method stays within the same range. The codon
-counts are computed from each grammar by `Grammar.codon_range_within_depth`, and a unit test checks that
-the configs match them.
+tree within that depth can use. PTC2 has no depth limit of its own, as in Nicolau's setup, but it
+never grows past its target size, so all four methods stay in the same size range.
+`Grammar.codon_range_within_depth` computes these codon counts from each grammar, and a test checks
+that the configs match.
 
 | Problem | SI depths | RND / RVD genome length | PTC2 target size | Note |
 |---|---|---|---|---|
@@ -98,15 +99,18 @@ level more (our 2–5 is his 3–6).
 
 ## Changes from Assignment 01
 
-The design follows the presentation (slides 7–11). Small changes: settings the slides did not give
-are fixed above; the code is grouped as one module per component (`initialisation.py`, `operators.py`,
-`evolution.py`, `baselines.py`) instead of folders, and each problem's grammar sits next to its fitness code, which
-made it easier to read without changing behaviour; there are
-106 tests rather than the 93 on slide 11; to match Nicolau (2017), the initialisers are calibrated per grammar,
-every configuration has 100 runs, PTC2 is his refined version and SI and PTC2 keep repeated programs (Assignment 01
-used one setting for all problems, 30 runs, a depth-limited PTC2 and duplicate rejection in SI and PTC2); the
-"Wilcoxon rank-sum" test is run as SciPy's Mann–Whitney U, which is the same test; and the hill
-climber restarts after 2,000 evaluations without improvement, which the slides did not specify.
+The design follows the presentation (slides 7–11), with these changes:
+
+- Settings the slides did not give are now fixed (see the tables above).
+- The code has one module per component (`initialisation.py`, `operators.py`, `evolution.py`,
+  `baselines.py`) instead of folders, and each problem's grammar sits next to its fitness code. This
+  is easier to read and does not change behaviour.
+- There are 106 tests instead of the 93 on slide 11.
+- To match Nicolau (2017), the initialisers are calibrated per grammar, every configuration has 100
+  runs, PTC2 is his refined version, and SI and PTC2 keep duplicate programs. Assignment 01 used one
+  setting for all problems, 30 runs, a depth-limited PTC2 and duplicate rejection in SI and PTC2.
+- The "Wilcoxon rank-sum" test is run with SciPy's Mann–Whitney U, which is the same test.
+- The hill climber restarts after 2,000 evaluations without improvement. The slides did not specify this.
 
 ## References
 
@@ -146,16 +150,17 @@ climber restarts after 2,000 evaluations without improvement, which the slides d
 
 ## Appendix: AI usage declaration
 
-### Part A. Tools, contributors and scope
+### Part A. Tools and scope
 
-| Contributor | Tool and model | Purpose and extent |
-| --- | --- | --- |
-| Daniel Moody | OpenAI Codex (GPT-6.2 Sol) | The available session records cover preparation of this declaration in Daniel's local checkout. Codex drafted the 21 entries below from repository evidence, covering nine implementation or refinement cases and twelve validation or reporting cases. The extent of any AI use while writing the original project code is unverified. |
-| Nandakishore Vinayakrishnan | Unverified | The repository identifies Nandakishore as a contributor. The available records do not establish which tools or models he used or how much of his work was assisted. |
+We pair-programmed all of the code, so this declaration covers both of us. We used OpenAI Codex
+(GPT-6.2 Sol) to prepare it from the repository. Codex drafted the 21 entries below from the
+repository history: nine cover implementation or refinement work and twelve cover validation or
+reporting. We do not have the session records from when the original code was written, so we cannot
+say exactly how much AI was used at that stage.
 
 ### Part B. Implementation and validation record
 
-**Prompt and output provenance.** The Prompt and Output fields are reconstructions based on the cited commits. Original prompts and AI responses for those implementation and validation tasks are unavailable. The Kept and Rejected fields describe design choices supported or ruled out by the code and checks. They do not establish which suggestions either contributor accepted or rejected during an AI session. The source excerpts are committed code, and the Recorded results fields summarise the documented checks.
+**Prompt and output provenance.** The Prompt and Output fields are reconstructions based on the cited commits, because we no longer have the original prompts and responses. The Kept field describes what the code does. A Rejected field appears only where the code replaced or ruled out a real alternative. The source excerpts are committed code, and the Recorded results fields summarise the documented checks.
 
 **Paths.** All source and test paths are relative to the cited commit. The following files have since moved.
 
@@ -283,8 +288,6 @@ def test_ant_that_only_turns_eats_nothing():
     assert create_problem("santa_fe_ant").training_fitness("left()") == 89.0
 ```
 
-**Rejected.** Returning the number eaten as a minimisation score, or allowing an empty program to repeat without spending any steps.
-
 **Validated.** Ran the full `tests/test_problems.py` file. The two examples use complete benchmark programs and test their exact training fitness.
 
 **Recorded results.**
@@ -333,8 +336,6 @@ def test_encoded_trees_map_back_to_the_same_program(grammar_name, builder):
         assert mapping.used_codons == len(genome)
         assert mapping.phenotype == tree_to_phenotype(tree)
 ```
-
-**Rejected.** Encoding forced productions as codons or assuming the grow and PTC2 builders must hit the depth cap. Depth equality was checked for the full builder.
 
 **Validated.** Ran the full `tests/test_initialisers.py` file. The round-trip check covered four grammars and three initialisation builders. Each parameter combination uses 100 seeded iterations.
 
@@ -428,7 +429,7 @@ invalid.fitness == math.inf
 
 **Prompt.** Can you make the YAML runner pick up after I stop a batch? There's a lot of seeds and I dont want to rerun the ones that finished. One JSON file per job is fine. Make sure a partial write doesn't look like a finished run next time.
 
-**Output.** Derive a deterministic output path from each job and schedule jobs whose final paths are absent. Serialize a completed result to a sibling temporary file and replace the final path when the write completes. Keep the existing path on rerun so finished jobs are skipped.
+**Output.** Derive a deterministic output path from each job and schedule jobs whose final paths are absent. Serialise a completed result to a sibling temporary file and replace the final path when the write completes. Keep the existing path on rerun so finished jobs are skipped.
 
 **Kept.** Completed results are written to a temporary file and renamed to their final path. On startup, the runner only schedules jobs whose final paths are absent. The command below exercises skipping a finished run. It does not exercise a process interruption during a write.
 
@@ -466,7 +467,7 @@ def main() -> None:
             print(f"[{finished_count}/{len(jobs_to_run)} {elapsed:6.0f}s] {message}", flush=True)
 ```
 
-**Rejected.** Writing directly to the final result file or treating the skip-on-rerun check as a test of interruption during a write.
+**Rejected.** Writing directly to the final result file, which could leave a half-written result that looks finished.
 
 **Validated.** In a temporary snapshot, reduced the smoke config to one Keijzer-6 GE-RND run, seed 1000, population 10, and one generation. Ran the same command twice with one worker and the same results directory.
 
@@ -529,8 +530,6 @@ def test_a12_for_minimisation():
     assert probability_first_is_better_a12([1, 2], [1, 3]) == pytest.approx(0.625)
 ```
 
-**Rejected.** Returning the adjusted values in sorted order, omitting the running maximum, or scoring A12 in the larger-is-better direction.
-
 **Validated.** Ran the full `tests/test_statistics.py` file. The Holm example was also checked by hand. Sorting the input gives 0.01, 0.03 and 0.04. Scaling by 3, 2 and 1 and taking cumulative maxima gives 0.03, 0.06 and 0.06.
 
 **Recorded results.**
@@ -553,8 +552,6 @@ A12([3, 4], [1, 2]) -> 0.0
 **Output.** Export the named revision and run `python -m pytest -q tests` from its root. The recorded result for that snapshot is 83 passing tests.
 
 **Kept.** The historical `docs/test_report.md` reports 83 passing tests. The number applies to this snapshot and can change as new tests are added.
-
-**Rejected.** Using the current branch's test count to verify the historical report. The reported count applies to the named revision.
 
 **Validated.** Reran the entire test suite in a temporary export of this commit and reproduced the documented count.
 
@@ -591,7 +588,7 @@ def mann_whitney(first_values, second_values):
     return float(result.pvalue), pairs_where_first_is_lower / pairs
 ```
 
-**Rejected.** Treating a complete tie as missing, or assuming A12 = 1.0 implies a significant p-value.
+**Rejected.** Passing an all-tied input straight to SciPy, which returns a NaN p-value.
 
 **Validated.** Ran the full `tests/test_statistics.py` file. Also evaluated `mann_whitney([5.0] * 10, [5.0] * 10)` to check both returned values and `mann_whitney([1, 2, 3], [4, 5, 6])` to exercise the other path. The separated example has A12 of 1.0 yet a two-sided p-value of 0.1 with only three observations per group.
 
@@ -655,7 +652,7 @@ def build_ptc2_tree(grammar, target_size, maximum_depth, rng):
     return root
 ```
 
-**Rejected.** Charging each unfinished branch exactly one node, and promising that all grammars can reach every target size.
+**Rejected.** Charging each unfinished branch exactly one node, which let trees overshoot their target size.
 
 **Validated.** Ran the full `tests/test_initialisation.py` file. A second check used seed 3 to build 30 Multiplexer11 trees for each target, with depth capped at 30 and codons below 65,536. Each tree was encoded and mapped back. The check asserted that every mapping was valid and within both its node budget and depth cap. It also checked the grammar’s codon range at depth 5.
 
@@ -702,8 +699,6 @@ def constant_predictor_rmse(problem_name):
     return float(np.sqrt(np.mean((targets - targets.mean()) ** 2)))
 ```
 
-**Rejected.** Counting equality as improvement or describing the fallback for a short history as a measured decrease.
-
 **Validated.** Ran the full `tests/test_analyse.py` file. A separate probe checked a flat ten-generation tail, a final drop from 2 to 1, an earlier missing value, and a short flat history. The constant predictor was evaluated directly on the Keijzer-6 training targets. These checks cover the helpers rather than regenerating the full ablation report.
 
 **Recorded results.**
@@ -739,8 +734,6 @@ def test_indirect_recursion_is_detected():
     assert not grammar.productions_for("<b>")[1].is_recursive
 ```
 
-**Rejected.** Looking only for a direct self-reference in the production. That would miss the cycle.
-
 **Validated.** The full mapper test file passed all 14 cases.
 
 **Recorded results.**
@@ -773,8 +766,6 @@ def test_running_out_of_codons_makes_individual_invalid(toy_grammar):
     assert result.phenotype is None
     assert result.used_codons == 3
 ```
-
-**Rejected.** Reusing the first codon after exhaustion or returning a partial program as valid.
 
 **Validated.** The exhaustion and wrapping cases both passed in the 14-case mapper suite.
 
@@ -809,8 +800,6 @@ def test_single_choice_rules_do_not_consume_codons():
     assert result.derivation_tree_nodes == 2
 ```
 
-**Rejected.** Consuming a codon even when there is only one possible production.
-
 **Validated.** The single-choice case passed in the full mapper suite.
 
 **Recorded results.**
@@ -842,8 +831,6 @@ def test_maximum_tree_depth_marks_deep_programs_invalid(toy_grammar):
     assert not map_genome_to_phenotype(genome, toy_grammar, maximum_tree_depth=2).is_valid
 ```
 
-**Rejected.** Inferring depth from genome length. The paired calls keep the genome fixed and vary the depth cap.
-
 **Validated.** The test performs both calls and passed in the full mapper suite.
 
 **Recorded results.**
@@ -872,8 +859,6 @@ Depth cap 2: invalid
 def test_keijzer6_target_is_the_harmonic_number():
     assert keijzer6_target_function([1, 2, 4]) == pytest.approx([1.0, 1.5, 25 / 12])
 ```
-
-**Rejected.** Using a logarithmic approximation as the expected value for these small inputs. The benchmark uses finite harmonic sums.
 
 **Validated.** The harmonic-target comparison passed in the 17-case benchmark suite.
 
@@ -907,8 +892,6 @@ def test_vladislavleva4_exact_formula_scores_zero_and_data_is_fixed():
     assert np.array_equal(problem.training_targets, create_problem("vladislavleva4").training_targets)
 ```
 
-**Rejected.** Checking the training split alone or requiring bit-for-bit zero from floating-point evaluation.
-
 **Validated.** The test also compares training targets from two fresh problem instances. All 17 benchmark cases passed.
 
 **Recorded results.**
@@ -940,8 +923,6 @@ def test_koza_solution_needs_more_than_400_steps():
     assert create_problem("santa_fe_ant", step_limit=600).training_fitness(KOZA_SANTA_FE_SOLUTION) == 0.0
     assert create_problem("santa_fe_ant", step_limit=400).training_fitness(KOZA_SANTA_FE_SOLUTION) > 0.0
 ```
-
-**Rejected.** Treating the reference program as guaranteed to finish regardless of the step budget.
 
 **Validated.** The reference-program test passed in the full benchmark suite.
 
@@ -977,8 +958,6 @@ def test_single_input_multiplexer_error_counts():
     assert problem.training_fitness("d3") == 896.0
 ```
 
-**Rejected.** Assigning both predictors 1,024 errors. The selected `d3` rows change the second count.
-
 **Validated.** The two scores and the separate perfect-program zero-error test passed in the full benchmark suite.
 
 **Recorded results.**
@@ -990,7 +969,7 @@ Reference program: 0 errors
 17 passed in the benchmark suite
 ```
 
-### B19. Distinguish RND and RVD population behavior
+### B19. Distinguish RND and RVD population behaviour
 
 **Source commit.** `b39dafbf0f9618e6ad2de808736450424dee125f`
 
@@ -1013,8 +992,6 @@ def test_rvd_population_is_valid_and_unique():
     assert len({individual.phenotype for individual in population}) == 200
     assert initialiser.statistics.invalid_candidates_rejected > 0
 ```
-
-**Rejected.** Applying the validity and uniqueness requirements of RVD to RND, or checking genotype uniqueness in place of phenotype uniqueness.
 
 **Validated.** Both cases passed in the 28-test initialisation suite.
 
@@ -1050,8 +1027,6 @@ def test_initialisers_are_reproducible_from_the_seed():
     assert genomes_a == genomes_b
 ```
 
-**Rejected.** Comparing only the population size or average tree depth. Matching aggregates can conceal different genomes.
-
 **Validated.** The test compares entire genome lists and passed in the full initialisation suite.
 
 **Recorded results.**
@@ -1086,8 +1061,6 @@ def test_engine_uses_exactly_the_budget_and_is_reproducible(initialiser):
     assert first["best_so_far_trace"] == second["best_so_far_trace"]
     assert first["best_phenotype"] == second["best_phenotype"]
 ```
-
-**Rejected.** Counting 40 new evaluations for each batch or checking only the final fitness for repeatability.
 
 **Validated.** All four parameter cases passed in the 18-case operator and engine suite.
 
