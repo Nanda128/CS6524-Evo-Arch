@@ -13,43 +13,43 @@ and numbers in square brackets refer to the reference list in the [design docume
 
 | Work                                                      | Problems                                                            | Finding relevant here                                                                                                                                                      |
 |-----------------------------------------------------------|---------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Ryan, Collins and O'Neill [2]; O'Neill and Ryan [14]       | Symbolic regression, Santa Fe ant, others                           | GE trails GP on some problems; random initialisation was suggested as one reason (journal entry 02)                                                                        |
-| Langdon and Poli [10]                                     | Santa Fe ant                                                        | GP, simulated annealing and hill climbing do little better than random search on the ant's deceptive landscape. This motivates our two baselines                           |
-| Ryan and Azad [6]                                         | Quartic regression, Santa Fe ant, 6-multiplexer                     | In Chorus, sensible (ramped) initialisation gives fitter populations early, but random initialisation was the clear winner on the ant (§4.1–4.2)                           |
-| Harper [9]                                                | Sextic regression and the Santa Fe ant                              | PTC2 gives a wider variety of trees; a poor initialiser lowered the success rate even when runs continued to stagnation. [Paper](https://doi.org/10.1109/CEC.2010.5586336) |
-| White et al. [16]                                         | Survey of GP benchmarks                                             | Blacklists the quartic, multiplexer, parity and ant as too easy or unrepresentative; recommends Keijzer-6 and Vladislavleva-4                                              |
+| Ryan, Collins and O'Neill [2]; O'Neill and Ryan [13]       | Symbolic regression, Santa Fe ant, others                           | GE trails GP on some problems; random initialisation was suggested as one reason (journal entry 02)                                                                        |
+| Langdon and Poli [9]                                     | Santa Fe ant                                                        | GP, simulated annealing and hill climbing do little better than random search on the ant's deceptive landscape. This motivates our two baselines                           |
+| Ryan and Azad [5]                                         | Quartic regression, Santa Fe ant, 6-multiplexer                     | In Chorus, sensible (ramped) initialisation gives fitter populations early, but random initialisation was the clear winner on the ant (§4.1–4.2)                           |
+| Harper [8]                                                | Sextic regression and the Santa Fe ant                              | PTC2 gives a wider variety of trees; a poor initialiser lowered the success rate even when runs continued to stagnation. [Paper](https://doi.org/10.1109/CEC.2010.5586336) |
+| White et al. [15]                                         | Survey of GP benchmarks                                             | Blacklists the quartic, multiplexer, parity and ant as too easy or unrepresentative; recommends Keijzer-6 and Vladislavleva-4                                              |
 | Nicolau [1]                                               | 16 problems including Keijzer-6, Vladislavleva-4 and 11-multiplexer | Six GE initialisers, 100 runs each; PTC2 has the best mean training rank (1.881), then PTC2D (2.726) and RVD (3.369). [Paper](https://doi.org/10.1007/s10710-017-9309-9)   |
 
 ### 1.2 Choices
 
 #### Benchmarks
 
-Keijzer-6 and Vladislavleva-4 are recommended by White et al. [16] and have published GE initialisation results
+Keijzer-6 and Vladislavleva-4 are recommended by White et al. [15] and have published GE initialisation results
 [1].
 The ant and the multiplexer are on White et al.'s blacklist, but we kept them: they link this work to the GE
-initialisation literature [1], [6], [9], and their deceptive landscapes are where
+initialisation literature [1], [5], [8], and their deceptive landscapes are where
 initial diversity should matter most.
 Together the four cover smooth one-dimensional extrapolation, five-dimensional non-separable regression, a deceptive
 control task and a highly multimodal Boolean task.
-The ant follows Langdon and Poli [10, Table 1] but allows 400 steps instead of 600, which is our own choice.
+The ant follows Langdon and Poli [9, Table 1] but allows 400 steps instead of 600, which is our own choice.
 The 11-multiplexer is scored on all 2,048 input cases [1, Table 4].
 
 #### Metrics
 
 Following Nicolau [1], we track fitness at generation 0 and at the end of the run.
 Final best fitness is reported as a distribution (best, worst, mean, median, standard deviation, IQR), together with
-success rate, evaluations to target (a budget-aware version of the effort Langdon and Poli [10, §4] compute),
+success rate, evaluations to target (a budget-aware version of the effort Langdon and Poli [9, §4] compute),
 convergence curves and, for regression, test error.
 Generation-0 statistics (invalid fraction, unique programs, size, depth) answer RQ2: what each initialiser actually
 creates.
 
 #### Statistics
 
-EA results are not normal and contain many ties, so we use rank tests [12, §1, §3].
-Runs are independent within each problem, so we use Kruskal–Wallis across the four initialisers and Mann–Whitney U [11] for
-pairs, as Ryan and Azad [6, §4.1] did.
-P-values are Holm-corrected [13], as Derrac et al. recommend [12, §4.3, §6.2], and the effect size is Vargha and
-Delaney's A12 [15].
+EA results are not normal and contain many ties, so we use rank tests [11, §1, §3].
+Runs are independent within each problem, so we use Kruskal–Wallis across the four initialisers and Mann–Whitney U [10] for
+pairs, as Ryan and Azad [5, §4.1] did.
+P-values are Holm-corrected [12], as Derrac et al. [11, §4.3, §6.2] recommend, and the effect size is Vargha and
+Delaney's A12 [14].
 
 ### 1.3 Published reference values
 
@@ -93,7 +93,7 @@ This is why we report both.
 
 * **Main ablation:** 4 initialisers × 4 problems × 100 runs (seeds 1000–1099), with the same seeds, grammars and budget
   for every method (`experiments/configs/main_ablation.yaml`).
-* **Calibration:** as in Nicolau [1, §4.1, Table 3, Appendices 4–5], each initialiser is calibrated per grammar to
+* **Calibration:** as in Nicolau [1, §4.1 and Tables 3, 11–12], each initialiser is calibrated per grammar to
   sample the same range of program sizes ([design.md](design.md#initialiser-calibration)).
   Only RVD removes duplicates, as in Nicolau's main runs (§3.5); his de-duplicated SI and PTC2 did slightly worse
   (§5.6).
@@ -147,7 +147,7 @@ the credit.
 
 Supported.
 No initialiser differs from RND (Kruskal–Wallis p = 0.26; SI vs RND p = 0.21, A12 = 0.57, small), consistent with Ryan
-and Azad [6].
+and Azad [5].
 
 #### H3: Better initialisers give fewer invalid and more unique individuals at generation 0
 
@@ -168,7 +168,7 @@ Not fully supported.
 | 11-multiplexer  | all 4 better (A12 = 1.00)                    | SI and PTC2 better (A12 = 0.69); RND **worse** (A12 = 0.39); RVD no significant difference |
 
 On the ant, random search (sampling with PTC2) beats every GE variant: median 26 food left against 29–32.
-Langdon and Poli [10] attribute this to the ant's rugged, highly deceptive landscape.
+Langdon and Poli [9] attribute this to the ant's rugged, highly deceptive landscape.
 About a third of GE ant runs were still improving at generation 50, whereas random search flattens after about 12,000
 evaluations, so longer runs might narrow the gap.
 
@@ -187,7 +187,7 @@ RVD starts best on the two regression problems and PTC2 on the ant and the multi
 PTC2 is second on both regression problems and RVD second on the ant, but on the multiplexer SI (767) is second, just
 behind PTC2 (766) and ahead of RVD (773).
 By generation 50 the differences are gone except on the multiplexer.
-GE recovers from a poor start on Keijzer-6, Vladislavleva-4 and the ant, unlike in Harper [9], who found on the ant
+GE recovers from a poor start on Keijzer-6, Vladislavleva-4 and the ant, unlike in Harper [8], who found on the ant
 that a poor initialiser still lowered success after stagnation.
 SI is the least diverse method (a ramp of small depths can only build so many trees) and still wins on the multiplexer.
 Calibration matches the *range* of sizes, not the mean: SI's grow trees and RND/RVD's genomes rarely reach the top of
@@ -227,16 +227,16 @@ On Vladislavleva-4 his methods were almost level (0.209–0.221); ours range fro
 
 ### Final performance (Nicolau [1, Table 6])
 
-Our multiplexer calibration matches his Mux11-g2 (Appendix 5, Table 12: genome length 67, SI depths 3–6, PTC2 2–67
-expansions).
+Our multiplexer calibration matches his Mux11-g2 (Appendix 5, Table 12: genome length 67, SI depths 3–6 in his units and
+2–5 in ours, PTC2 2–67 expansions).
 Like him, we find SI and PTC2 ahead of RND, with RVD no better than RND.
 Elsewhere we differ: across all his problems PTC2 ranked best and removing invalids and repeats gave RVD a substantial
 gain over RND (§5.5), while we find no initialiser differences on either regression problem.
 
 ### Santa Fe ant
 
-Ryan and Azad [6] found random initialisation did best on the ant, and no initialiser beats RND in our runs.
-Langdon and Poli [10] found other searches barely beat random search; in our runs random search is significantly
+Ryan and Azad [5] found random initialisation did best on the ant, and no initialiser beats RND in our runs.
+Langdon and Poli [9] found other searches barely beat random search; in our runs random search is significantly
 *better* than GE.
 
 ### Limits of these comparisons
