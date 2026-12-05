@@ -7,9 +7,9 @@ and full references are in the [design documentation](design.md#references).
 
 ---
 
-## 1. Benchmarks and Metrics
+## 1. Benchmarks and metrics
 
-### 1.1 Related Work
+### 1.1 Related work
 
 | Work                                                      | Problems                                                            | Finding relevant here                                                                                                                                                      |
 |-----------------------------------------------------------|---------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
@@ -50,7 +50,7 @@ Runs are independent within each problem, so we use Kruskal–Wallis across the 
 pairs (as Ryan and Azad, 2003, §4.1, did).
 P-values are Holm-corrected (Derrac et al., 2011, §4.3, §6.2), and the effect size is Vargha and Delaney's (2000) A12.
 
-### 1.3 Published Reference Values
+### 1.3 Published reference values
 
 From Nicolau (2017, [Table 5](https://link.springer.com/article/10.1007/s10710-017-9309-9/tables/5)
 and [Table 6](https://link.springer.com/article/10.1007/s10710-017-9309-9/tables/6)).
@@ -73,7 +73,7 @@ This is why we report both.
 
 ---
 
-## 2. Correctness Tests
+## 2. Correctness tests
 
 `pytest` runs 106 tests, all passing:
 
@@ -88,19 +88,19 @@ This is why we report both.
 
 ---
 
-## 3. Experimental Setup
+## 3. Experimental setup
 
-* Main ablation: 4 initialisers × 4 problems × 100 runs (seeds 1000–1099), with the same seeds, grammars and budget
+* **Main ablation:** 4 initialisers × 4 problems × 100 runs (seeds 1000–1099), with the same seeds, grammars and budget
   for every method (`experiments/configs/main_ablation.yaml`).
-* Calibration: as in Nicolau (2017, §4.1, Table 3, Appendices 4–5), each initialiser is calibrated per grammar to
+* **Calibration:** as in Nicolau (2017, §4.1, Table 3, Appendices 4–5), each initialiser is calibrated per grammar to
   sample the same range of program sizes ([design.md](design.md#initialiser-calibration)).
   Only RVD removes duplicates, as in Nicolau's main runs (§3.5); his de-duplicated SI and PTC2 did slightly worse
   (§5.6).
-* Baselines: random search and a hill climber, 100 runs per problem, same seeds and budget
+* **Baselines:** random search and a hill climber, 100 runs per problem, same seeds and budget
   (`experiments/configs/baselines.yaml`).
-* Sensitivity: GE-RVD on Keijzer-6 and the ant, one parameter changed at a time, 30 runs per variant
+* **Sensitivity:** GE-RVD on Keijzer-6 and the ant, one parameter changed at a time, 30 runs per variant
   (`experiments/configs/sensitivity.yaml`).
-* Budget: 25,250 evaluations (population 500) or 50,500 (population 1,000; Vladislavleva-4 and 11-multiplexer),
+* **Budget:** 25,250 evaluations (population 500) or 50,500 (population 1,000; Vladislavleva-4 and 11-multiplexer),
   cache hits included.
   3,000 runs in total.
 
@@ -112,7 +112,7 @@ Fitness is minimised throughout.
 
 ## 4. Results
 
-### 4.1 Final Fitness (100 runs each)
+### 4.1 Final fitness (100 runs each)
 
 | Problem                                             | GE-RND      | GE-RVD          | GE-SI       | GE-PTC2     | Random search | Hill climber |
 |-----------------------------------------------------|-------------|-----------------|-------------|-------------|---------------|--------------|
@@ -170,7 +170,7 @@ Langdon and Poli (1998) attribute this to the ant's rugged, highly deceptive lan
 About a third of GE ant runs were still improving at generation 50, whereas random search flattens after about 12,000
 evaluations, so longer runs might narrow the gap.
 
-### 4.3 Generation-0 Diagnostics (RQ2)
+### 4.3 Generation-0 diagnostics (RQ2)
 
 Means over 100 runs (`results_summary.md` §4):
 
@@ -181,14 +181,17 @@ Means over 100 runs (`results_summary.md` §4):
 | Santa Fe ant    | RND / RVD / SI / PTC2 | 59% / 0 / 0 / 0 | 11% / 100% / 43% / 85% | 6.8 / 20.2 / 10.6 / 25.7 | 75.4 / 59.8 / 63.7 / **56.9**     |
 | 11-multiplexer  | RND / RVD / SI / PTC2 | 70% / 0 / 0 / 0 | 8% / 100% / 60% / 98%  | 3.3 / 8.7 / 8.7 / 34.5   | 852 / 773 / 767 / **766**         |
 
-RVD and PTC2 start best on every problem, but by generation 50 the differences are gone except on the multiplexer.
+RVD starts best on the two regression problems and PTC2 on the ant and the multiplexer.
+PTC2 is second on both regression problems and RVD second on the ant, but on the multiplexer SI (767) is second, just
+behind PTC2 (766) and ahead of RVD (773).
+By generation 50 the differences are gone except on the multiplexer.
 GE recovers from a poor start on Keijzer-6, Vladislavleva-4 and the ant, unlike in Harper (2010), who found on the ant
 that a poor initialiser still lowered success after stagnation.
 SI is the least diverse method (a ramp of small depths can only build so many trees) and still wins on the multiplexer.
 Calibration matches the *range* of sizes, not the mean: SI's grow trees and RND/RVD's genomes rarely reach the top of
 the range (7.4 nodes for SI against 15.7 for PTC2 on Keijzer-6).
 
-### 4.4 Parameter Sensitivity (RQ5)
+### 4.4 Parameter sensitivity (RQ5)
 
 GE-RVD, 30 runs per variant (seeds 1000–1029; `results_summary.md` §5, `sensitivity.png`).
 Two changes are significant:
@@ -203,7 +206,7 @@ Elitism and a larger tournament had little effect.
 The defaults suit Keijzer-6 but not the ant, which benefits from more crossover.
 We kept them anyway, because tuning on the test problems would break the comparison with Nicolau (2017).
 
-### 4.5 Enhancement Ablation
+### 4.5 Enhancement ablation
 
 The initialiser is the enhancement, so the main ablation is the enhanced-vs-unenhanced comparison: RND is unenhanced GE,
 and RVD, SI and PTC2 are tested against it with matched seeds, grammars, sizes and budget.
@@ -214,13 +217,13 @@ RVD improves nothing, and nothing helps on the regression problems or the ant.
 
 ## 5. Comparison with the literature
 
-### Initial Populations (Nicolau, 2017, Table 5)
+### Initial populations (Nicolau, 2017, Table 5)
 
 On Keijzer-6 our order is RVD (0.211) < PTC2 (0.221) < SI (0.308) < RND (0.495); Nicolau's is PTC2 < RVD < SI < RND.
 RND is last and SI third in both.
 On Vladislavleva-4 his methods were almost level (0.209–0.221); ours range from 0.187 (RVD) to 0.354 (SI).
 
-### Final Performance (Nicolau, 2017, Table 6)
+### Final performance (Nicolau, 2017, Table 6)
 
 Our multiplexer calibration matches his Mux11-g2 (Appendix 5, Table 12: genome length 67, SI depths 3–6, PTC2 2–67
 expansions).
@@ -228,7 +231,7 @@ Like him, we find SI and PTC2 ahead of RND, with RVD no better than RND.
 Elsewhere we differ: across all his problems PTC2 ranked best and removing invalids and repeats gave RVD a substantial
 gain over RND (§5.5), while we find no initialiser differences on either regression problem.
 
-### Santa Fe Ant
+### Santa Fe ant
 
 Ryan and Azad (2003) found random initialisation did best on the ant, and no initialiser beats RND in our runs.
 Langdon and Poli (1998) found other searches barely beat random search; in our runs random search is significantly
@@ -248,7 +251,7 @@ Langdon and Poli (1998) found other searches barely beat random search; in our r
 
 ## 6. Strengths, weaknesses and threats to validity
 
-### The Runs Did Not Converge Completely
+### The runs had not converged
 
 Between generations 40 and 50, a better program was still found in 87–94% of Keijzer-6, 51–65% of multiplexer, 44–63% of
 Vladislavleva-4 and 28–37% of ant runs (`results_summary.md` §6).
@@ -256,7 +259,7 @@ We stop at 50 generations to match Nicolau (2017), so the results describe a fix
 performance**.
 Longer runs could change the gaps or the order; repeating his 100-generation extension is the next experiment.
 
-### Vladislavleva-4 Fails
+### Vladislavleva-4 fails
 
 No run approaches the 0.01 threshold.
 Every median (0.1842) equals the constant predictor's RMSE.
@@ -266,12 +269,12 @@ We left out linear scaling (Keijzer, 2003) to keep methods comparable, so GE mus
 shape.
 Adding it is the first fix.
 
-### The Ant is Weaker
+### The ant is weak
 
 Only 11 of 400 GE runs solved it (3 RND, 5 RVD, 1 SI, 2 PTC2), and random search beats every GE variant.
 It says more about initial diversity than about GE's search ability.
 
-### What Holds Up
+### What holds up
 
 The comparison is fair by construction: same seeds, grammar, size range and budget, with the budget unit-tested.
 106 tests, including the SI/PTC2 round trip and the Mux11-g2 calibration check, guard implementation correctness.
@@ -291,7 +294,7 @@ conclusions come from distributions.
 Once the initialisers sample the same size range, how GE starts matters much less than our uncalibrated runs suggested.
 After 50 generations, SI and PTC2 beat random initialisation on the 11-multiplexer, as in Nicolau (2017), and no
 initialiser makes a significant difference on Keijzer-6, Vladislavleva-4 or the ant.
-RVD and PTC2 build the best generation-0 populations, but the head start fades.
+RVD and PTC2 build the best generation-0 populations on most problems, but the head start fades.
 Much of PTC2's earlier advantage was probably starting size, though the rerun's other changes mean we cannot separate
 the causes exactly.
 These conclusions hold for a fixed 50-generation budget only.
