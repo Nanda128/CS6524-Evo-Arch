@@ -115,8 +115,7 @@ The design follows the presentation (slides 7–11), with these changes:
 
 ## References
 
-References [12]–[16] are not cited in this document; the test report uses them for the statistical
-method and the choice of benchmarks.
+The [test report](test_report.md) uses the same numbers. References [12]–[16] are cited only there.
 
 1. Nicolau, M. (2017) 'Understanding grammatical evolution: initialisation', *Genetic Programming and Evolvable
     Machines*, 18, pp. 467–507. doi:10.1007/s10710-017-9309-9
