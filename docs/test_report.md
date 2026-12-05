@@ -48,7 +48,8 @@ creates.
 EA results are not normal and contain many ties, so we use rank tests (Derrac et al., 2011, §1, §3).
 Runs are independent within each problem, so we use Kruskal–Wallis across the four initialisers and Mann–Whitney U for
 pairs (as Ryan and Azad, 2003, §4.1, did).
-P-values are Holm-corrected (Derrac et al., 2011, §4.3, §6.2), and the effect size is Vargha and Delaney's (2000) A12.
+P-values are Holm-corrected (Holm, 1979), as Derrac et al. (2011, §4.3, §6.2) recommend, and the effect size is Vargha
+and Delaney's (2000) A12.
 
 ### 1.3 Published reference values
 
@@ -92,7 +93,7 @@ This is why we report both.
 
 * **Main ablation:** 4 initialisers × 4 problems × 100 runs (seeds 1000–1099), with the same seeds, grammars and budget
   for every method (`experiments/configs/main_ablation.yaml`).
-* **Calibration:** as in Nicolau (2017, §4.1, Table 3, Appendices 4–5), each initialiser is calibrated per grammar to
+* **Calibration:** as in Nicolau (2017, §4.1 and Tables 3, 11–12), each initialiser is calibrated per grammar to
   sample the same range of program sizes ([design.md](design.md#initialiser-calibration)).
   Only RVD removes duplicates, as in Nicolau's main runs (§3.5); his de-duplicated SI and PTC2 did slightly worse
   (§5.6).
@@ -225,8 +226,8 @@ On Vladislavleva-4 his methods were almost level (0.209–0.221); ours range fro
 
 ### Final performance (Nicolau, 2017, Table 6)
 
-Our multiplexer calibration matches his Mux11-g2 (Appendix 5, Table 12: genome length 67, SI depths 3–6, PTC2 2–67
-expansions).
+Our multiplexer calibration matches his Mux11-g2 (Appendix 5, Table 12: genome length 67, SI depths 3–6 in his units and
+2–5 in ours, PTC2 2–67 expansions).
 Like him, we find SI and PTC2 ahead of RND, with RVD no better than RND.
 Elsewhere we differ: across all his problems PTC2 ranked best and removing invalids and repeats gave RVD a substantial
 gain over RND (§5.5), while we find no initialiser differences on either regression problem.
