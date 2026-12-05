@@ -5,7 +5,7 @@ whether the way GE builds its initial population affects how well it searches. W
 initialisers (RND, RVD, SI and PTC2) on four benchmarks: Keijzer-6 and Vladislavleva-4 (regression),
 the Santa Fe ant (control) and the 11-multiplexer (Boolean logic). Each method runs with the same
 seeds, grammar and evaluation budget. We took the settings, run counts and per-grammar calibration of
-the initialisers from Nicolau (2017) instead of tuning them, so our results can be compared with his.
+the initialisers from Nicolau [1] instead of tuning them, so our results can be compared with his.
 
 Each problem is defined by a grammar and a fitness function, and the engine, operators and
 initialisers do not depend on which problem is being run. An individual is a list of integer codons.
@@ -20,15 +20,16 @@ matplotlib and PyYAML handle maths, statistics, analysis, plots and configs. Res
 ```mermaid
 flowchart LR
     cfg[experiments/configs/*.yaml] --> config[config.py] --> runner[experiments/run.py]
-    bnf[problems/*.bnf] --> grammar[grammar.py] --> mapping[mapping.py]
-    grammar --> init[initialisation.py]
-    mapping --> init
-    init --> evolution[evolution.py]
-    ops[operators.py] --> evolution
-    problems[problems/] --> eval[evaluation.py] --> evolution
-    init --> base[baselines.py]
-    eval --> base
-    runner --> evolution & base --> json[(results/*.json)] --> analysis[experiments/analyse.py + stats.py]
+    bnf[ge_init/problems/*.bnf] --> grammar[grammar.py]
+    grammar --> mapping[mapping.py] & init[initialisation.py] & runner
+    mapping --> init & evolution[evolution.py] & base[baselines.py]
+    init --> evolution & base
+    ops[operators.py] --> evolution & base
+    problems[ge_init/problems/] --> eval[evaluation.py] --> evolution & base
+    problems --> runner
+    runner --> evolution & base --> json[(results/**/seed_*.json)] --> analysis[experiments/analyse.py + ge_init/stats.py]
+    problems --> analysis
+    analysis --> reports[(reports/ tables + figures)]
 ```
 
 ```mermaid
@@ -47,20 +48,20 @@ flowchart TD
 
 | Component | Design | Why / source |
 |---|---|---|
-| Representation | Variable-length list of integer codons in [0, 65536) | Ryan, Collins and O'Neill (1998); 16-bit codons avoid mod bias (with 8-bit codons and 11 choices, some choices would be 4% more likely) |
-| Mapping | Expand the left-most non-terminal; choose alternative `codon mod k`; single-choice rules use no codon; wrapping off; codons run out or depth > 30 → invalid (fitness ∞) | Ryan et al. (1998); wrapping off as in Nicolau (2017), so RND's invalid individuals stay visible |
-| Fitness | Keijzer-6, Vladislavleva-4: training RMSE (test RMSE reported, never selected on). Santa Fe ant: food left of 89 in 400 steps. 11-multiplexer: wrong cases out of 2,048. Protected `pdiv`, `psqrt`, `plog` | Keijzer (2003); Vladislavleva et al. (2009); Koza (1992). No linear scaling, so every initialiser faces the same landscape |
-| Initialisation | **RND**: random fixed-length genomes. **RVD**: like RND, but invalid or duplicate programs are redrawn. **SI**: ramped half-and-half derivation trees over a range of depths. **PTC2**: Nicolau's refined PTC2, which grows a tree towards a randomly drawn size and only picks a recursive production if the tree can still be finished within that size. SI and PTC2 trees are encoded as codons with a 50% random tail. All four are calibrated per grammar (see *Initialiser calibration*) | Ryan et al. (1998); Nicolau (2017); Ryan and Azad (2003); Luke (2000), Harper (2010) |
-| Selection | Tournament, size 1% of the population; invalid individuals (fitness ∞) lose to any valid one | Nicolau (2017) |
-| Crossover | Effective one-point, p = 0.5: each parent is cut inside the part of the genome the mapper actually read | Rate from Nicolau (2017), Table 2; the paper does not give the crossover type, so effective one-point is our choice |
-| Mutation | Int-flip on the used codons, rate 1 / used length (about one change per child) | Nicolau (2017), Table 2, gives 1 / *l* with *l* the genotype length; applying it to the used part only is our interpretation |
+| Representation | Variable-length list of integer codons in [0, 65536) | Ryan, Collins and O'Neill [2]; 16-bit codons avoid mod bias (with 8-bit codons and 11 choices, some choices would be 4% more likely) |
+| Mapping | Expand the left-most non-terminal; choose alternative `codon mod k`; single-choice rules use no codon; wrapping off; codons run out or depth > 30 → invalid (fitness ∞) | Ryan et al. [2]; wrapping off as in Nicolau [1], so RND's invalid individuals stay visible |
+| Fitness | Keijzer-6, Vladislavleva-4: training RMSE (test RMSE reported, never selected on). Santa Fe ant: food left of 89 in 400 steps. 11-multiplexer: wrong cases out of 2,048. Protected `pdiv`, `psqrt`, `plog` | Keijzer [3]; Vladislavleva et al. [4]; Koza [5]. No linear scaling, so every initialiser faces the same landscape |
+| Initialisation | **RND**: random fixed-length genomes. **RVD**: like RND, but invalid or duplicate programs are redrawn. **SI**: ramped half-and-half derivation trees over a range of depths. **PTC2**: Nicolau's refined PTC2, which grows a tree towards a randomly drawn size and only picks a recursive production if the tree can still be finished within that size. SI and PTC2 trees are encoded as codons with a 50% random tail. All four are calibrated per grammar (see *Initialiser calibration*) | Ryan et al. [2]; Nicolau [1]; Ryan and Azad [6], [7]; Luke [8]; Harper [9] |
+| Selection | Tournament, size 1% of the population; invalid individuals (fitness ∞) lose to any valid one | Nicolau [1] |
+| Crossover | Effective one-point, p = 0.5: each parent is cut inside the part of the genome the mapper actually read | Rate from Nicolau [1, Table 2]; the paper does not give the crossover type, so effective one-point is our choice |
+| Mutation | Int-flip on the used codons, rate 1 / used length (about one change per child) | Nicolau [1, Table 2] gives 1 / *l* with *l* the genotype length; applying it to the used part only is our interpretation |
 | Replacement | Generational with 1% elitism | The best individual always survives |
 | Termination | 50 generations; no early stopping (evaluations-to-target is read from the best-so-far trace) | Same budget for every run |
 | Budget | 25,250 evaluations (population 500) or 50,500 (population 1,000); every evaluation counts, including cache hits | Methods that produce more duplicates would otherwise get extra search for free |
-| Baselines | Random search and a (1+1) hill climber with restarts after 2,000 evaluations without improvement, both sampling programs with PTC2 at the same budget | Langdon and Poli (1998) |
+| Baselines | Random search and a (1+1) hill climber with restarts after 2,000 evaluations without improvement, both sampling programs with PTC2 at the same budget | Langdon and Poli [10] |
 
 SI and PTC2 keep duplicate programs, as in Nicolau's main experiments. He also tried versions that
-reject duplicates (SIVD and PTC2VD), which did slightly worse (§5.6). Our tests check that every SI
+reject duplicates (SIVD and PTC2VD), which did slightly worse [1, §5.6]. Our tests check that every SI
 and PTC2 genome maps back to the exact tree it was built from, for every grammar. All randomness
 comes from one seeded NumPy generator, so rerunning a config with the same seed gives the same result.
 
@@ -68,17 +69,17 @@ comes from one seeded NumPy generator, so rerunning a config with the same seed 
 
 | Parameter | Value | Rationale |
 |---|---|---|
-| Population / generations | 500 / 50 (Vladislavleva-4 and multiplexer: 1,000) | Nicolau (2017); Koza (1992) |
-| Tournament / crossover / mutation / elitism | 1% / 0.5 / 1 per used length / 1% | Nicolau (2017), Table 2 |
-| Wrapping, codon range | off, [0, 65536) | Nicolau (2017); avoids mod bias |
+| Population / generations | 500 / 50 (Vladislavleva-4 and multiplexer: 1,000) | Nicolau [1]; Koza [5] |
+| Tournament / crossover / mutation / elitism | 1% / 0.5 / 1 per used length / 1% | Nicolau [1, Table 2] |
+| Wrapping, codon range | off, [0, 65536) | Nicolau [1]; avoids mod bias |
 | Max derivation depth | 30 | Bounds evaluation time; set before the experiments. Not part of Nicolau's setup |
-| Runs | 100 per configuration, seeds 1000–1099 (sensitivity study: 30, seeds 1000–1029) | Nicolau (2017), Table 2 |
+| Runs | 100 per configuration, seeds 1000–1099 (sensitivity study: 30, seeds 1000–1029) | Nicolau [1, Table 2] |
 | Hill-climber restart | 2,000 stagnant evaluations | Stops the baseline being stuck for its whole budget |
 
 ## Initialiser calibration
 
 Different grammars need different genome lengths, depths and sizes to describe the same programs, so
-Nicolau (2017, §4 and Tables 3, 11–12) set each initialiser per grammar so that all of them sample the
+Nicolau [1, §4 and Tables 3, 11–12] set each initialiser per grammar so that all of them sample the
 same range of program sizes. We follow his rule. SI ramps from the grammar's minimum depth over three
 depth levels (two for Vladislavleva-4, as he did). RND and RVD genomes are as long as the largest tree
 within SI's maximum depth needs, and PTC2's target size ranges from the fewest to the most codons a
@@ -106,47 +107,50 @@ The design follows the presentation (slides 7–11), with these changes:
   `baselines.py`) instead of folders, and each problem's grammar sits next to its fitness code. This
   is easier to read and does not change behaviour.
 - There are 106 tests instead of the 93 on slide 11.
-- To match Nicolau (2017), the initialisers are calibrated per grammar, every configuration has 100
+- To match Nicolau [1], the initialisers are calibrated per grammar, every configuration has 100
   runs, PTC2 is his refined version, and SI and PTC2 keep duplicate programs. Assignment 01 used one
   setting for all problems, 30 runs, a depth-limited PTC2 and duplicate rejection in SI and PTC2.
-- The "Wilcoxon rank-sum" test is run with SciPy's Mann–Whitney U, which is the same test.
+- The "Wilcoxon rank-sum" test is run with SciPy's Mann–Whitney U [11], which is the same test.
 - The hill climber restarts after 2,000 evaluations without improvement. The slides did not specify this.
 
 ## References
 
-- Derrac, J., García, S., Molina, D. and Herrera, F. (2011) 'A practical tutorial on the use of nonparametric
-  statistical tests as a methodology for comparing evolutionary and swarm intelligence algorithms', *Swarm and
-  Evolutionary Computation*, 1(1), pp. 3–18. doi:10.1016/j.swevo.2011.02.002
-- Harper, R. (2010) 'GE, explosive grammars and the lasting legacy of bad initialisation', *IEEE Congress on
-  Evolutionary Computation (CEC 2010)*, pp. 1–8. doi:10.1109/CEC.2010.5586336
-- Holm, S. (1979) 'A simple sequentially rejective multiple test procedure', *Scandinavian Journal of Statistics*, 6(2),
-  pp. 65–70.
-- Keijzer, M. (2003) 'Improving symbolic regression with interval arithmetic and linear scaling', *EuroGP 2003*, LNCS
-  2610, pp. 70–82. doi:10.1007/3-540-36599-0_7
-- Koza, J.R. (1992) *Genetic Programming: On the Programming of Computers by Means of Natural Selection*. MIT Press.
-- Langdon, W.B. and Poli, R. (1998) 'Why ants are hard', *Genetic Programming 1998*, pp. 193–201.
-- Luke, S. (2000) 'Two fast tree-creation algorithms for genetic programming', *IEEE Transactions on Evolutionary
-  Computation*, 4(3), pp. 274–283. doi:10.1109/4235.873237
-- Mann, H.B. and Whitney, D.R. (1947) 'On a test of whether one of two random variables is stochastically larger than
-  the other', *Annals of Mathematical Statistics*, 18(1), pp. 50–60. doi:10.1214/aoms/1177730491
-- Nicolau, M. (2017) 'Understanding grammatical evolution: initialisation', *Genetic Programming and Evolvable
-  Machines*, 18, pp. 467–507. doi:10.1007/s10710-017-9309-9
-- O'Neill, M. and Ryan, C. (2001) 'Grammatical evolution', *IEEE Transactions on Evolutionary Computation*, 5(4), pp.
-  349–358. doi:10.1109/4235.942529
-- Ryan, C. and Azad, R.M.A. (2003) 'Sensible initialisation in Chorus', *EuroGP 2003*, LNCS 2610, pp. 394–403. doi:
-  10.1007/3-540-36599-0_37
-- Ryan, C. and Azad, R.M.A. (2003) 'Sensible initialisation in grammatical evolution', *GECCO 2003 Bird of a Feather
-  Workshops*, pp. 142–145.
-- Ryan, C., Collins, J.J. and O'Neill, M. (1998) 'Grammatical evolution: evolving programs for an arbitrary language',
-  *EuroGP'98*, pp. 83–96. doi:10.1007/BFb0055930
-- Vargha, A. and Delaney, H.D. (2000) 'A critique and improvement of the CL common language effect size statistics of
-  McGraw and Wong', *Journal of Educational and Behavioral Statistics*, 25(2), pp. 101–132. doi:
-  10.3102/10769986025002101
-- Vladislavleva, E.J., Smits, G.F. and den Hertog, D. (2009) 'Order of nonlinearity as a complexity measure for models
-  generated by symbolic regression via Pareto genetic programming', *IEEE Transactions on Evolutionary Computation*, 13
-  (2), pp. 333–349. doi:10.1109/TEVC.2008.926486
-- White, D.R. et al. (2013) 'Better GP benchmarks: community survey results and proposals', *Genetic Programming and
-  Evolvable Machines*, 14, pp. 3–29. doi:10.1007/s10710-012-9177-2
+References [12]–[16] are not cited in this document; the test report uses them for the statistical
+method and the choice of benchmarks.
+
+1. Nicolau, M. (2017) 'Understanding grammatical evolution: initialisation', *Genetic Programming and Evolvable
+    Machines*, 18, pp. 467–507. doi:10.1007/s10710-017-9309-9
+2. Ryan, C., Collins, J.J. and O'Neill, M. (1998) 'Grammatical evolution: evolving programs for an arbitrary language',
+    *EuroGP'98*, pp. 83–96. doi:10.1007/BFb0055930
+3. Keijzer, M. (2003) 'Improving symbolic regression with interval arithmetic and linear scaling', *EuroGP 2003*, LNCS
+    2610, pp. 70–82. doi:10.1007/3-540-36599-0_7
+4. Vladislavleva, E.J., Smits, G.F. and den Hertog, D. (2009) 'Order of nonlinearity as a complexity measure for models
+    generated by symbolic regression via Pareto genetic programming', *IEEE Transactions on Evolutionary Computation*, 13
+    (2), pp. 333–349. doi:10.1109/TEVC.2008.926486
+5. Koza, J.R. (1992) *Genetic Programming: On the Programming of Computers by Means of Natural Selection*. MIT Press.
+6. Ryan, C. and Azad, R.M.A. (2003) 'Sensible initialisation in Chorus', *EuroGP 2003*, LNCS 2610, pp. 394–403. doi:
+    10.1007/3-540-36599-0_37
+7. Ryan, C. and Azad, R.M.A. (2003) 'Sensible initialisation in grammatical evolution', *GECCO 2003 Bird of a Feather
+    Workshops*, pp. 142–145.
+8. Luke, S. (2000) 'Two fast tree-creation algorithms for genetic programming', *IEEE Transactions on Evolutionary
+    Computation*, 4(3), pp. 274–283. doi:10.1109/4235.873237
+9. Harper, R. (2010) 'GE, explosive grammars and the lasting legacy of bad initialisation', *IEEE Congress on
+    Evolutionary Computation (CEC 2010)*, pp. 1–8. doi:10.1109/CEC.2010.5586336
+10. Langdon, W.B. and Poli, R. (1998) 'Why ants are hard', *Genetic Programming 1998*, pp. 193–201.
+11. Mann, H.B. and Whitney, D.R. (1947) 'On a test of whether one of two random variables is stochastically larger than
+     the other', *Annals of Mathematical Statistics*, 18(1), pp. 50–60. doi:10.1214/aoms/1177730491
+12. Derrac, J., García, S., Molina, D. and Herrera, F. (2011) 'A practical tutorial on the use of nonparametric
+     statistical tests as a methodology for comparing evolutionary and swarm intelligence algorithms', *Swarm and
+     Evolutionary Computation*, 1(1), pp. 3–18. doi:10.1016/j.swevo.2011.02.002
+13. Holm, S. (1979) 'A simple sequentially rejective multiple test procedure', *Scandinavian Journal of Statistics*, 6(2),
+     pp. 65–70.
+14. O'Neill, M. and Ryan, C. (2001) 'Grammatical evolution', *IEEE Transactions on Evolutionary Computation*, 5(4), pp.
+     349–358. doi:10.1109/4235.942529
+15. Vargha, A. and Delaney, H.D. (2000) 'A critique and improvement of the CL common language effect size statistics of
+     McGraw and Wong', *Journal of Educational and Behavioral Statistics*, 25(2), pp. 101–132. doi:
+     10.3102/10769986025002101
+16. White, D.R. et al. (2013) 'Better GP benchmarks: community survey results and proposals', *Genetic Programming and
+     Evolvable Machines*, 14, pp. 3–29. doi:10.1007/s10710-012-9177-2
 
 ## Appendix: AI usage declaration
 
