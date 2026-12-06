@@ -71,7 +71,7 @@ Where to find the design decisions you are most likely to be asked about:
 | Does a rule with one option use a codon? | No, codons are only read when there is a real choice | `mapping.py`, `map_genome_to_phenotype` |
 | What happens when codons run out? | No wrapping: the individual is invalid and gets infinite fitness | `mapping.py`, `evaluation.py` |
 | How do SI/PTC2 trees become genomes? | Each choice gets a random codon `c` with `c % n == choice`, then a random tail | `initialisation.py`, `random_codon_for_choice` |
-| What if RVD cannot find distinct programs? | It stops rejecting after 100 attempts per individual and records it | `initialisation.py`, `Initialiser.create_population` |
+| What if RVD cannot find distinct programs? | It stops rejecting once population × 100 candidates have been drawn for the whole population (100 per individual on average), keeps what it gets and records it | `initialisation.py`, `Initialiser.create_population` |
 | Is caching unfair to methods with duplicates? | No, every cache hit still counts as an evaluation | `evaluation.py`, `FitnessEvaluator.evaluate` |
 | Why "effective" crossover? | Cut points are only chosen in the used part of each genome | `operators.py` |
 | How is the budget set? | population + generations x (population - elites), the same for every method | `config.py`, `RunSettings.evaluation_budget` |
@@ -80,7 +80,7 @@ Where to find the design decisions you are most likely to be asked about:
 ## Requirements
 
 * Python 3.10 or newer (developed and tested with **Python 3.12.3** on Linux)
-* The packages in `requirements.txt` (numpy 2.5.5, scipy 1.18.1, matplotlib 3.11.2, PyYAML 6.0.4, pytest 9.2.0,
+* The packages in `requirements.txt` (numpy, scipy, matplotlib, PyYAML, pytest,
   pandas, statsmodels and tabulate). None of them is an EA framework.
 
 ## Installation

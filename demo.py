@@ -23,7 +23,8 @@ TOY_GRAMMAR = """
 """
 TOY_GENOME = [6, 4, 3, 7]
 
-# The same initialiser settings as experiments/configs/main_ablation.yaml.
+# Quick, uncalibrated settings used for every problem in this demo. They are NOT the study's settings:
+# the experiments calibrate each initialiser per grammar (see experiments/configs/main_ablation.yaml).
 INITIALISER_SETTINGS = {
     "rnd": {"genome_length": 100},
     "rvd": {"genome_length": 100},
