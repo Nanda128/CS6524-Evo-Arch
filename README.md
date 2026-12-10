@@ -108,8 +108,7 @@ Quick end-to-end check (48 tiny runs, a few seconds):
 
 ```bash
 python -m experiments.run experiments/configs/smoke_test.yaml --results results_smoke
-python -m experiments.analyse --results results_smoke --output reports_smoke \
-       --treat-experiment-as smoke_test main_ablation
+python -m experiments.analyse --results results_smoke --output reports_smoke --treat-experiment-as smoke_test main_ablation
 ```
 
 Full study, which reproduces every number in the test report:

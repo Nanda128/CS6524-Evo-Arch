@@ -14,106 +14,305 @@
 \setlength{\parindent}{0pt}
 \newcolumntype{L}{>{\raggedright\arraybackslash}X}
 \title{\textbf{GE-Init}\\Research and Design Journal}
-\author{Project team: Nandakishore Vinayakrishnan and Daniel Moody}
+\author{Nandakishore Vinayakrishnan and Daniel Moody\\CS6524 Evolutionary Algorithms}
+\date{21 November - 11 December 2026}
 \begin{document}
     \maketitle
+
     \begin{abstract}
-        GE-Init is a proposed Grammatical Evolution (GE) system that will investigate how the method used to create the initial population affects GE's search performance.
-        This journal records ideas, sources, decisions and rejected alternatives as they develop; the project itself is introduced in \texttt{introduction.tex}.
-        All choices described here are provisional.
+        This journal follows the thinking behind GE-Init, a Grammatical Evolution (GE) system built to test whether the way GE creates its first population changes how well it searches.
+        It runs from a project we dropped (EvoMorph), through the reading that shaped GE-Init, the presentation and the build, to a set of results we replaced on deadline day and what the final results told us.
+        Dates and commit hashes come from the repository history; days without commits were spent on research.
+        The design documentation, test report and AI usage declaration (\texttt{docs/design.md}, \texttt{docs/test\_report.md}) are referred to rather than repeated.
     \end{abstract}
 
+    \clearpage
+    \tableofcontents
+    \clearpage
 
-    \section{Entry 01: Initial Ideation (20 November 2026)}\label{sec:entry-01}
 
-    \subsection{Motivation}\label{subsec:motivation}
-    We compared the module's three EAs (GA, tree-based GP and GE) as candidate projects against the Assignment 02 requirements: an external benchmark with published results, an enhancement evaluated by ablation, and literature-grounded design.
-    GE \citep{ryan1998} has a known weakness in its initial population: random genomes produce many invalid individuals and duplicates of short programs, which was suggested as a reason for GE trailing GP on early benchmarks \citep{oneill2001}.
-    Alternative initialisers have since been compared \citep{harper2010,nicolau2017}.
-    This suggested a project in which the ``enhancement'' is the central experiment rather than an add-on.
+    \section{Entry 01 (21 November): from EvoMorph to GE initialisation}\label{sec:e01}
 
-    \subsection{Research Questions}\label{subsec:research-questions}
-    \begin{enumerate}[label=\textbf{RQ\arabic*:}]
-        \item Under an equal evaluation budget, does the initialisation method change GE's search performance, and does this depend on the problem type?
-        \item How do the initialisers differ in the populations they create (invalid individuals, duplicates, size, depth)?
-        \item Do published findings hold in our implementation: a PTC2 variant performing best \citep{nicolau2017}, and random initialisation winning on the Santa Fe ant \citep{ryan2003chorus}?
-        \item Does GE beat random search and a hill climber at an equal budget?
+    \subsection{EvoMorph}\label{subsec:evomorph}
+    Our first proposal was EvoMorph.
+    It would've been a 2D creature with a torso, 1--4 limbs and a sine-wave controller on each joint, scored on distance walked.
+    The question was whether co-evolving body and controller beats evolving the controller alone on a fixed body, at an equal evaluation budget.
+    \citet{sims1994} and \citet{lipson2000} were the inspiration behind it.
+    The draft proposed Pymunk for physics and listed that we didn't know if a two-limb body would simulate stably, how many simulations per minute could a laptop run, how to cross over creatures with different limb counts, and, most importantly, which external benchmark with published results could we be compared against?
+
+    That last question was the reason we pivoted the project.
+    No locomotion benchmark had results we could reproduce, and typing out COCO's functions does not reproduce COCO, whose instances and published results depend on its own transformations, targets and budgets \citep{hansen2021coco}.
+
+    Physics was also expensive.
+    30 runs per configuration across several configurations, baselines and a sensitivity sweep meant tens of thousands of simulations each.
+
+    \subsection{Switching to GE-Init}\label{subsec:switching}
+    We switched to a question that was testable in the time, with an established foundation in Nicolau's 2017 study of GE initialisation \citep{nicolau2017}.
+
+    What influenced our decision was the initial population.
+    Koza's tree GP (weeks 2--3) shapes generation 0 with ramped half-and-half, while original GE, developed here at UL \citep{ryan1998}, just maps random integer strings.
+    \citet{oneill2001} suggested this random start was one reason GE trailed GP on early problems.
+    This offered a claim we could test, and \citet{ryan2003chorus, nicolau2017} had already compared alternatives.
+    The ``enhancement'' then became the experiment, since we made GE with random initialisation the unenhanced system.
+    The other initialisers are compared against it under matched seeds, grammars and budget.
+
+    Research questions, first draft:
+    \begin{enumerate}[label=\textbf{RQ\arabic*:},itemsep=1pt]
+        \item At an equal evaluation budget, does the initialiser change GE's final performance, and does that depend on the problem?
+        \item How do the initialisers differ in what they build (invalid individuals, duplicates, size, depth)?
+        \item Do two published claims hold in our implementation?
+        \begin{enumerate}[label=(\alph*),itemsep=0pt]
+            \item A PTC2 variant is best \citep{nicolau2017}.
+            \item Random initialisation wins on the Santa Fe ant \citep{ryan2003chorus}.
+        \end{enumerate}
+        \item Does GE beat random search and a hill climber at the same budget?
         \item How sensitive are the results to the main EA parameters?
     \end{enumerate}
 
-    \subsection{Provisional Design}\label{subsec:provisional-design}
-    Individuals are variable-length lists of integer codons, mapped left-most-first through a BNF grammar using $c \bmod k$, with wrapping disabled so that incomplete mappings are invalid.
-    Four initialisers will be compared:
-    \begin{itemize}[leftmargin=*,itemsep=0pt]
-        \item \textbf{RND:} random fixed-length genomes;
-        \item \textbf{RVD:} RND with invalid and duplicate individuals re-sampled;
-        \item \textbf{SI:} ramped half-and-half on derivation trees, encoded back into codons;
-        \item \textbf{PTC2:} trees grown to a random target size, expanding open branches in random order \citep{luke2000,harper2010}.
+    The new source notes also listed questions to answer by reading:
+    \begin{enumerate}[label=\textbf{Q\arabic*:},itemsep=1pt]
+        \item What does PTC2 do in Luke (2000), and how did Nicolau adapt it for GE?
+        \item Which of Nicolau's grammars and initialiser settings could we match?
+        \item Which design choices would survive the first mapper and initialiser prototype?
+    \end{enumerate}
+
+
+    \section{Entry 02 (25 November, research): reading the literature}\label{sec:e02}
+
+    There are no commits between 23 and 26 November; we spent the time reading to answer those questions.
+
+    \subsection{Ryan and Azad: Sensible Initialisation}\label{subsec:ryan-azad}
+    \citet{ryan2003chorus} is about Chorus, a sibling of GE where a codon's meaning is fixed by the whole grammar, so we read it as evidence about grammar-based initialisation in general.
+    The GE version \citep{ryan2003ge} was a workshop paper we could not get hold of, so we used Nicolau's description of it to fill the gap.
+    Four things carried over:
+    \begin{itemize}[leftmargin=*,itemsep=1pt]
+        \item With random 8-bit codons, 56\% of individuals failed to map on quartic regression, 43\% on the Santa Fe trail and 61\% on the 6-multiplexer, even with up to 30 wraps.
+        With wrapping off we expected worse.
+        \item SI needs to know which productions are recursive and the minimum depth to finish each.
+        Their mutual-recursion example (\texttt{<line>} to \texttt{<condition>} and back) is almost exactly our Santa Fe grammar, so a check for rules naming themselves would miss it.
+        \texttt{grammar.py} computes recursion by reachability, with a test for indirect recursion.
+        \item Ramped initialisation on the Santa Fe Ant problem gave fitter early populations, yet random initialisation won the ant over 250 generations.
+        The authors left open whether random populations were simply more diverse.
+        This became hypothesis H2.
+        \item However, the Ryan And Azad~\cite{ryan2003chorus} used steady-state replacement, roulette selection and 8-bit codons, so any comparison with them is qualitative.
+        Their Mann--Whitney tests supported using rank tests ourselves.
     \end{itemize}
-    The engine will be generational, with tournament selection, effective one-point crossover, per-codon mutation and elitism, using the settings of \citet[Table 2]{nicolau2017} so that results can be compared directly.
 
-    \subsection{Risks}\label{subsec:risks}
-    \begin{itemize}[leftmargin=*,itemsep=0pt]
-        \item \textbf{Time:} build RND and RVD first; drop PTC2 first if behind.
-        \item \textbf{Mapper bugs:} would corrupt every result; mitigated by hand-traced tests.
-        \item \textbf{Unfair comparison:} same seeds, grammars and evaluation budget for every method.
+    \subsection{Nicolau (2017) Becomes the Reference}\label{subsec:nicolau}
+    \citet{nicolau2017} compares six GE initialisers (RND, RVD, SI, PIGrow, PTC2, PTC2D) on 16 problems and 42 grammars with 100 runs each, and publishes the full setup.
+    PTC2 had the best mean training rank (1.881), then PTC2D (2.726) and RVD (3.369); RND and SI were near the bottom.
+    His explanation is that ramping by depth gives a coarse set of mostly dense trees and many repeats, while ramping by size gives a wider spread.
+    The exception was Even-Parity-5, where the denser SI and PTC2D trees did better.
+
+    What we took:
+    \begin{itemize}[leftmargin=*,itemsep=1pt]
+        \item \textbf{Settings} from his Table~2: population 500 (1,000 for Vladislavleva-4 and the 11-multiplexer), 50 generations, tournament 1\%, crossover 0.5, mutation $1/l$, 1\% elitism, wrapping off, 50\% random tails, 100 runs.
+        We copied rather than tuned, trading the best possible numbers for a direct comparison.
+        \item \textbf{Single-choice rules use no codon}, which changes genome lengths and every ``codons used'' statistic.
+        \item \textbf{Tree-to-codon encoding} (his Eq.~1): choice $Ch$ of $n$ becomes a random codon $c$ with $c \bmod n = Ch$.
+        This is \texttt{random\_codon\_for\_choice}, and the reason for our round-trip test.
+        \item \textbf{RVD}: random genomes, resampling anything invalid or duplicated.
+        Brute force, but nearly free to implement.
+        \item \textbf{PTC2 as he describes it} (\S3.3), since we only had the abstracts of Luke and Harper: draw a target number of expansions, expand open branches in random order, and allow a recursive production only while the tree can still be finished in time.
     \end{itemize}
 
-    \subsection{Alternatives Considered}\label{subsec:alternatives-considered}
-    \begin{itemize}[leftmargin=*,itemsep=0pt]
-        \item \textbf{GA (e.g. TSP):} simple, with known optima, but limited scope for innovation.
-        \item \textbf{Tree-based GP with an enhanced selection method:} well studied, but prone to bloat and less tied to the module's focus.
-        \item \textbf{EvoMorph (evolving virtual-creature bodies and controllers)} \citep{sims1994,lipson2000}: visually compelling, but physics-simulation cost and the lack of a matched published benchmark made it a poor fit for a two-week build. Kept as a possible extension through a GE ``body grammar''.
+    We chose four methods: RND as the baseline, RVD as the cheap fix, SI as the GP-inspired approach and PTC2 as the reported winner.
+    PIGrow and PTC2D went to future work.
+    Two things we read but did not act on until 4 December: his refined PTC2 has no depth limit (ours kept one, making it closer to his PTC2D), and his \S4.1 calibrates each initialiser per grammar so all sample the same range of sizes.
+    We also planned duplicate rejection in SI and PTC2, although his \S5.6 found those versions slightly worse.
+    His Table~2 does not give the crossover type or whether $l$ in $1/l$ is the whole genome or the used part; we chose effective one-point crossover and mutation over the used part, and list both as differences in the test report.
+
+    \subsection{Benchmarks, Metrics and Statistics}\label{subsec:benchmarks}
+    \citet{white2013} blacklisted the quartic, multiplexer, parity and artificial ant, and recommended Keijzer-6 \citep{keijzer2003} and Vladislavleva-4 \citep{vladislavleva2009}, both of which have GE initialisation results in Nicolau.
+    We kept the Santa Fe ant and 11-multiplexer \citep{koza1992} on purpose: the initialisation papers disagree there, and \citet{langdon1998} show the ant is deceptive enough that GP, simulated annealing and hill climbing barely beat random search.
+    If initial diversity matters anywhere, it should be there.
+    Even-Parity-5 and Pagie-1 were stretch goals we never reached.
+
+    For the ant, Koza is usually quoted with 400 steps and Langdon and Poli use 600.
+    We chose 400; on 27 November a test showed a reference solution finishes at 600 but not 400, so our ant is harder than the literature's.
+    We kept 400 because it was what we presented, but would pick 600 next time.
+
+    We left out linear scaling \citep{keijzer2003} so that initialisers are compared on the raw search problem, as in Nicolau.
+    It is the decision we regret most (Entry~\ref{sec:e05}).
+
+    Metrics follow the brief and Nicolau: the final-fitness distribution, success rate, evaluations-to-target, convergence curves and test error, plus generation-0 diagnostics (invalid fraction, unique programs, size, depth) to explain \emph{why} a method wins.
+    We considered pairing runs by seed for a signed-rank test, but a shared seed does not make runs paired once the first draw differs.
+    So we use Kruskal--Wallis \citep{kruskal1952}, then the Wilcoxon rank-sum test (Mann--Whitney U, \citealp{mann1947}) against RND with Holm correction \citep{holm1979}, as \citet{derrac2011} recommend, and report Vargha--Delaney $A_{12}$ \citep{vargha2000} with every p-value.
+
+
+    \section{Entry 03 (late November): the design and the Assignment 01 presentation}\label{sec:e03}
+
+    We presented in the week before the software deadline; the slides were committed on 2 December (\texttt{8ba9beb}).
+    At that point the grammar parser and config were built and tested, and every other module existed only as its specification: 93 tests written before the code.
+
+    \subsection{Design}\label{subsec:design}
+    Individuals are variable-length lists of codons in $[0, 65536)$.
+    With 8-bit codons and 11 choices some choices are about 4\% more likely; with 16 bits the bias is under 0.02\%.
+    The mapper expands the left-most non-terminal, picks $c \bmod k$, skips single-choice rules, and marks an individual invalid (fitness $\infty$) if codons run out or depth exceeds 30.
+    Wrapping is off, matching Nicolau and keeping RND's invalid individuals visible, since they are part of what we measure.
+    The engine is generational with 1\% elitism.
+    Parents are picked by tournament (best of five at population 500) rather than roulette, because an invalid individual's fitness is infinite.
+    Crossover cuts only inside the part of each genome the mapper used, so children are not wasted copies, and mutation changes about one used codon per child.
+    Each problem is a \texttt{.bnf} file plus a fitness function, so the engine never knows which problem it runs.
+    Because Python is slow, fitness is vectorised with NumPy and cached by program.
+
+    \subsection{Risks and Ownership}\label{subsec:risks}
+    The biggest technical risk was a mapper bug, since every result depends on the mapper; hence tests first, hand-traced examples and the SI/PTC2 round trip.
+    The biggest scientific risk was an unfair comparison; hence identical seeds, grammars and budgets, and copying Nicolau's setup while logging every difference.
+    If SI or PTC2 ran late, RND and RVD came first and PTC2 would be dropped first.
+    Speed turned out to be a low risk: single runs took seconds.
+    Ownership was split by module: Nandakishore took how individuals are created (grammar, mapper, initialisers, Santa Fe ant, experiment runner) and Daniel how they evolve and are scored (engine, operators, the other problems, baselines, statistics), each reviewing the other's pull requests.
+
+    \subsection{Lessons from Writing Tests First}\label{subsec:lessons}
+    \begin{itemize}[leftmargin=*,itemsep=1pt]
+        \item \textbf{SI could not fill a population on the ant.} At depths 3--5 the grammar yields about 48 distinct programs for a population of 500.
+        We moved the ant to depths 4--8, and SI now gives up on uniqueness, and records it, when a grammar runs out of trees.
+        \item \textbf{PTC2 overshot its targets.} Charging each open branch one node ignores branches that need several expansions to finish.
+        The proper fix came on 4 December.
+        \item \textbf{Free cache hits would be unfair.} RND would get extra search from its duplicates, so every evaluation counts, cache hit or invalid.
+        The budget is population $+$ generations $\times$ (population $-$ elites): 25,250 or 50,500 evaluations, the same for every method and baseline.
+    \end{itemize}
+
+    \subsection{What We Committed To}\label{subsec:committed}
+    Four initialisers, four benchmarks, 30 runs per configuration (480 GE runs), two baselines, Nicolau's setup, grammars and parameters, one command and a seed to regenerate every number, a preliminary 5-run Keijzer-6 pilot, and four hypotheses:
+    \begin{description}[leftmargin=1.2em,itemsep=1pt,font=\normalfont\bfseries]
+        \item[H1] PTC2 and RVD beat RND on the regression problems and the multiplexer \citep{nicolau2017}.
+        \item[H2] On the Santa Fe ant, RND is not worse than SI \citep{ryan2003chorus}.
+        \item[H3] Better initialisers give fewer invalid and more unique individuals at generation 0.
+        \item[H4] Every GE variant beats random search and a hill climber at equal budget.
+    \end{description}
+    H3 is nearly true by construction; the real question was whether a better generation 0 leads anywhere.
+    Our backup answer to ``what if PTC2 doesn't win?'' was to report it and explain it with the generation-0 data, which is what we ended up doing.
+
+
+    \section{Entry 04 (26 November -- 3 December): building and running}\label{sec:e04}
+
+    The build ran on \texttt{feature/ge-init-implementation}, one layer per day.
+    We kept the module ownership from the presentation but pair-programmed much of it, so most build commits went through Daniel's account.
+    \begin{description}[leftmargin=1.2em,itemsep=1pt,font=\normalfont\bfseries]
+        \item[26 Nov] Grammar parser and mapper (\texttt{805001d}), tested against the slide-3 example (\texttt{[6, 4, 3, 7]} maps to \texttt{x+x}), plus indirect recursion, single-choice rules, codon exhaustion and the depth cap.
+        \item[27 Nov] The four problems (\texttt{b0f0330}), checked against harmonic sums, the exact Vladislavleva-4 formula, the 89-pellet trail, hand-computed multiplexer errors and the 400/600-step reference solution.
+        \item[28 Nov] The four initialisers (\texttt{b39dafb}) with the SI/PTC2 round-trip test.
+        RVD stops rejecting after population $\times$ 100 candidates and records the duplicates it accepted.
+        \item[29 Nov] Engine, operators and baselines (\texttt{9d2a7d8}). The hill climber restarts after 2,000 stagnant evaluations; both baselines sample with PTC2, so they differ from GE only in the search.
+        \item[30 Nov] A resumable YAML-configured runner (\texttt{61d04f0}) that writes each run atomically, and the statistics (\texttt{a225c82}).
+        \item[1 Dec] First results (\texttt{f89d50f}), design document and test report (\texttt{1e93aa3}). The report already noted that our depth-capped PTC2 was closer to Nicolau's PTC2D.
+    \end{description}
+
+    The 1 December results were partial: 30 runs per initialiser on three problems, but only 15 RND runs on the slow 11-multiplexer.
+    With no commits on 2--3 December while the rest ran, we went back to Nicolau's analysis sections (\S4.2--5.8) on size, repeats and tree density, and to Langdon and Poli on the ant, to know what to look for in the diagnostics.
+    Pull requests \#1 (README and slides) and \#2 (implementation) were merged on 2 and 3 December.
+
+
+    \section{Entry 05 (4 December): the 30-run results, the rerun, and what they showed}\label{sec:e05}
+
+    \subsection{The 30-Run Results}\label{subsec:thirty}
+    At 16:04 (\texttt{3d64767}), with 1,320 runs in, PTC2 beat RND on Vladislavleva-4, the multiplexer and the ant, and SI was strongest on the multiplexer.
+    We first read this as program size separating the winners, in line with Harper.
+    But PTC2's starting programs were 3--14 times larger than RND's (3.2$\times$ on the ant, 5.0$\times$ on Vladislavleva-4, 5.3$\times$ on Keijzer-6, 13.5$\times$ on the multiplexer), because every initialiser used one setting for all problems.
+    ``PTC2 wins'' and ``bigger starting programs win'' could not be told apart.
+    This was the calibration we had skipped.
+
+    \subsection{Matching Nicolau}\label{subsec:matching}
+    At 19:15 (\texttt{61350c4}) we restructured the code into one module per component and fixed a NaN p-value from all-tied Mann--Whitney comparisons (now $p = 1$, $A_{12} = 0.5$).
+    At 20:33 (\texttt{9175dc8}) we made the changes that define the final study:
+    \begin{itemize}[leftmargin=*,itemsep=1pt]
+        \item \textbf{Per-grammar calibration} by his rule, so all initialisers sample the same size range.
+        Our 11-multiplexer settings came out identical to his Mux11-g2, a check that we had read him correctly; the ant kept depths 4--8.
+        Note that our depth units are one lower than his (our 2--5 is his 3--6).
+        \item \textbf{His refined PTC2}, which fixed the overshoot by reserving the minimum expansions every open branch still needs.
+        \item \textbf{No duplicate rejection in SI and PTC2}, as in his main runs.
+        \item \textbf{100 runs}, affordable at about 18 minutes for the main ablation and baselines on 16 cores.
+        Sensitivity stayed at 30.
+    \end{itemize}
+    The 100-run results followed at 22:17 (\texttt{6d81663}), and the AI usage declaration, reconstructed from the commits with OpenAI Codex, at 23:52.
+    The test report still records the 30-run results and why they were replaced.
+    One promise from the presentation we only partly kept: we said we would copy Nicolau's grammars, but ours differ from his g1--g3, so we compare orderings rather than exact values.
+
+    \subsection{What the Final Results Say}\label{subsec:final}
+    \begin{itemize}[leftmargin=*,itemsep=2pt]
+        \item \textbf{Calibration erased most of the effect.} SI and PTC2 beat RND only on the 11-multiplexer ($A_{12} \approx 0.75$), as in Nicolau.
+        Nothing differs on Keijzer-6 or survives correction on Vladislavleva-4, and nothing beats RND on the ant, as Ryan and Azad found.
+        RVD never beats RND, unlike Nicolau's overall result.
+        The rerun changed more than size, but most of the earlier PTC2 advantage was starting size.
+        \item \textbf{A good start fades.} RND starts with 52--70\% invalid individuals; RVD or PTC2 builds the best generation 0 everywhere, yet by generation 50 the gaps are gone except on the multiplexer.
+        SI, the least diverse (37--60\% unique), is a multiplexer winner.
+        H3 holds but does not predict the outcome.
+        In the presentation we quoted Harper's finding that GE typically does not recover from a bad start; on three of our four problems it did.
+        \item \textbf{Leaving out linear scaling was a mistake.} On Vladislavleva-4 every median equals the best constant predictor's RMSE, and in 55 runs the best program was the constant \texttt{plog(psqrt(3.0))}.
+        \item \textbf{The ant favours random search.} Random search beats every GE variant (median 26 food left against 29--32), a stronger form of Langdon and Poli's result that our 400-step limit probably worsens.
+        \item \textbf{Runs had not converged.} 87--94\% of Keijzer-6 runs still improved between generations 40 and 50, so conclusions hold for a fixed budget only.
+        \item \textbf{Crossover mattered most.} Raising it from 0.5 to 0.9 on the ant cut median food left from 30 to 14.5, the largest effect in the project.
+        We kept 0.5 to stay comparable with Nicolau.
     \end{itemize}
 
 
-    \section{Entry 02: Literature and Benchmark Scoping (22 November 2026)}\label{sec:entry-02}
-    This is a literature scoping review, not an experiment.
-    Nicolau (2017), Ryan and Azad (2003) and the Koza material were read from the module knowledge base; other details were checked against publisher and index records.
+    \section{Entry 06 (6--10 December): demonstration and reflection}\label{sec:e06}
 
-    \subsection{Sources and their Influence}\label{subsec:sources}
+    \subsection{The Demonstration}\label{subsec:demo}
+    On 6 December we adjusted the demo settings and clarified RVD's give-up behaviour in the README (\texttt{7bedb75}).
+    The demo (\texttt{demo.py}) maps the slide-3 genome step by step, compares generation 0 for all four initialisers on Keijzer-6, and runs a short GE run; the generation-0 table explains RQ2 at a glance.
+
+    \textbf{[To add before submission: the questions we were asked at the demonstration, how we answered, and anything we would now answer differently.]}
+
+    We were best prepared to defend the parts backed by tests: budget accounting, the round trip, the step-limit comparison and the Mux11-g2 calibration.
+    The weakest were early decisions we never revisited: the 400-step ant and leaving out linear scaling.
+
+    \subsection{Reading Luke in Full}\label{subsec:luke}
+    While writing this journal we read \citet{luke2000} in full (our notes had said ``abstract only'') and Koza's encyclopedia overview of GP \citep{koza1997}, which describes generation 0 as, in effect, blind random search.
+    Luke's Theorem~1 says that if a randomly grown node has $b$ expected children, expected tree size is $1/(1-b)$ for $b<1$ and infinite otherwise.
+    For our Keijzer-6 \texttt{<expr>} rule, $b = (2+2+1+0)/4 = 1.25$: the grammar is explosive.
+    Since an RND genome is unbounded GROW, about a quarter become \texttt{x} or \texttt{1.0} after two codons and most of the rest run out of codons, which matches the 52\% invalid and 16\% unique we measured, and the ``explosive grammars'' of \citet{harper2010}.
+    Luke also says PTC2 returns a tree of the target size ``or slightly larger''; our overshoot was that without a bound.
+    Reading him before 26 November would have let us predict both.
+
+    \subsection{What We Would Do Next}\label{subsec:next}
+    \begin{enumerate}[itemsep=1pt]
+        \item Calibrate first, and read primary sources in full rather than through summaries.
+        \item Use linear scaling on both regression problems, for every initialiser.
+        \item Use 600 ant steps.
+        \item Repeat Nicolau's 100-generation extension, since runs were still improving.
+        \item Add PTC2D and PIGrow to separate size ramping from tree density, the question our multiplexer result raises.
+        \item Try Nicolau's suggestion of sampling PTC2 sizes in proportion to how many programs exist at each size.
+        \item Two items from the presentation's future work that still stand: wrapping on versus off, and how the initialiser interacts with grammar design.
+    \end{enumerate}
+    EvoMorph remains possible as a GE ``body grammar'', now with an initialisation study behind it.
+
+
+    \section*{Source-to-decision summary}
+    \addcontentsline{toc}{section}{Source-to-decision summary}
+
     \begingroup
     \small
     \noindent
-    \begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.22\linewidth}LL@{}}
+    \begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.21\linewidth}LL@{}}
         \toprule
-        \textbf{Source}                      & \textbf{Key finding}                                                                                         & \textbf{GE-Init decision}                                                             \\
+        \textbf{Source}                                                                                 & \textbf{What we took from it}                                             & \textbf{Where it shows up}                                               \\
         \midrule
-        \citet{ryan1998}; \citet{oneill2001} & GE mapping; GP beat GE on regression, linked to GE's random initialisation & Representation and mapper; RND as historical baseline \\
+        \citet{sims1994}; \citet{lipson2000}; \citet{bongard2006}; \citet{hansen2021coco} & Inspiration for EvoMorph; what a matched benchmark comparison costs & The abandoned first proposal (Entry 01) \\
         \addlinespace
-        \citet{ryan2003chorus}               & In Chorus, sensible init raised early fitness, but random init won on Santa Fe & SI method; Santa Fe hypothesis (RQ3); report medians and effect sizes \\
+        \citet{koza1997}; \citet{koza1992}                                                              & Generation 0 as blind random search; protected maths; ant and multiplexer & Motivation; \texttt{pdiv}, \texttt{psqrt}, \texttt{plog}; two benchmarks \\
         \addlinespace
-        \citet{nicolau2017}                  & Six initialisers, 16 problems: a PTC2 variant best, RVD a good compromise; parameters must suit each grammar & Four-method subset; experimental settings; Keijzer-6, Vladislavleva-4, 11-multiplexer \\
+        \citet{ryan1998}; \citet{oneill2001}                                                            & Linear genome, BNF, mod rule; random start as a weakness & Representation, mapper, RND \\
         \addlinespace
-        \citet{luke2000}; \citet{harper2010} & Size-controlled tree creation; ``explosive'' grammars skew random and RHH trees & PTC2 implementation; check grammars for explosiveness \\
+        \citet{ryan2003chorus}; \citet{ryan2003ge}                                                      & Sensible initialisation; recursion labelling; random wins the ant & SI, indirect-recursion check, H2 \\
         \addlinespace
-        \citet{white2013}                    & Blacklists the quartic, multiplexer, parity and artificial ant; recommends Keijzer-6 and Vladislavleva-4 & Keijzer-6 \citep{keijzer2003} and Vladislavleva-4 \citep{vladislavleva2009} as the established benchmarks \\
+        \citet{nicolau2017}                                                                             & Settings, codon encoding, RVD, refined PTC2, per-grammar calibration & Almost every parameter; the rerun (Entry 05) \\
         \addlinespace
-        \citet{langdon1998}                  & Santa Fe is deceptive; GP, SA and hill climbing barely beat random search & Random-search and hill-climber baselines \\
+        \citet{luke2000}; \citet{harper2010}                                                            & Expected tree size, explosive grammars; size-targeted growth & PTC2; explanation of RND's invalids and duplicates \\
+        \addlinespace
+        \citet{white2013}; \citet{keijzer2003}; \citet{vladislavleva2009}; \citet{langdon1998} & Benchmark choice; linear scaling (left out); why ants are hard & Benchmarks, baselines, limitations \\
+        \addlinespace
+        \citet{derrac2011}; \citet{kruskal1952}; \citet{mann1947}; \citet{holm1979}; \citet{vargha2000} & Non-parametric testing, correction and effect size & \texttt{ge\_init/stats.py} \\
         \bottomrule
     \end{tabularx}\par
     \endgroup
 
-    \subsubsection{Cautions:}
-    Chorus is not GE, and Ryan and Azad used steady-state roulette selection, so their results are indicative only.
-    Nicolau did not test the Santa Fe ant, and O'Neill and Ryan report only curves, so Santa Fe comparisons will be qualitative.
-    Luke (2000), Harper (2010), White et al.\ (2013) and the GE version of sensible initialisation \citep{ryan2003ge} have not yet been read in full.
 
-    \subsection{Decisions}\label{subsec:decisions}
-    \begin{itemize}[leftmargin=*,itemsep=0pt]
-        \item Keep the Santa Fe ant and 11-multiplexer \citep{koza1992} despite the blacklist: they link to the GE/GP literature, and their deceptive landscapes are where initial diversity may matter most.
-        \item Integer codons, wrapping off and generational replacement, matching Nicolau.
-        \item Four initialisers, not six: PIGrow and PTC2D deferred.
-        \item No linear scaling \citep{keijzer2003}, to keep comparisons matched.
-        \item Statistics: Mann--Whitney rank-sum tests \citep{mann1947} with Holm correction \citep{holm1979} and the $A_{12}$ effect size \citep{vargha2000}, following \citet{derrac2011}.
-        \item Santa Fe step limit, 400 \citep{koza1992} or 600 \citep{langdon1998}.
-    \end{itemize}
+    \section*{AI use}
+    \addcontentsline{toc}{section}{AI use}
+    AI tools used during the project, including help with drafting this journal, are declared in the AI usage declaration, which is the appendix of the design documentation.
 
-    \subsection{Open Questions}\label{subsec:open-questions}
-    Can SI fill a population with unique individuals at the proposed depths for every grammar?
-    How long does a full-size run take, and can Nicolau's 100 runs per configuration be afforded?
-    Which Santa Fe step limit gives the most defensible comparison?
-    
     \bibliographystyle{plainnat}
     \bibliography{main}
 \end{document}
