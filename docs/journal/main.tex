@@ -10,6 +10,10 @@
 \usepackage{booktabs}
 \usepackage{tabularx}
 \usepackage{natbib}
+\usepackage{tikz}
+\usetikzlibrary{trees,positioning,patterns}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
 \setlength{\parskip}{0.55em}
 \setlength{\parindent}{0pt}
 \newcolumntype{L}{>{\raggedright\arraybackslash}X}
@@ -152,6 +156,32 @@
     For example, with 8-bit codons and 11 choices, some choices come up about 4\% more often than others, while with 16 bits the bias is below 0.02\%.
     The mapper expands the left-most non-terminal, picks production $c \bmod k$, skips single-choice rules, and marks the individual invalid (fitness $\infty$) if it runs out of codons or goes deeper than 30.
     Wrapping is off to match Nicolau, and also because RND's invalid individuals are part of what we measure.
+    Figure~\ref{fig:mapping} traces the worked example from the presentation through the mapper.
+
+    \begin{figure}[htbp]
+        \centering
+        \begin{tikzpicture}[
+            level distance=1.25cm,
+            level 1/.style={sibling distance=3.3cm},
+            nt/.style={draw,rounded corners,font=\small\ttfamily,inner sep=3pt},
+            t/.style={font=\small\ttfamily},
+            cod/.style={font=\scriptsize,text=gray!70!black}]
+            \node[nt] (root) {<e>}
+            child {node[nt] (e1) {<e>} child {node[t] {x}}}
+            child {node[nt] (op) {<op>} child {node[t] {+}}}
+            child {node[nt] (e2) {<e>} child {node[t] {x}}};
+            \node[cod,right=2pt of root] {6 mod 3 = 0};
+            \node[cod,right=2pt of e1] {4 mod 3 = 1};
+            \node[cod,right=2pt of op] {3 mod 3 = 0};
+            \node[cod,right=2pt of e2] {7 mod 3 = 1};
+            \node[font=\small,align=left,anchor=west] at (6.0,-0.9)
+                {\texttt{<e>\ \ ::= <e><op><e> | x | 1}\\[2pt]
+            \texttt{<op> ::= + | - | *}\\[6pt]
+            Genome \texttt{[6, 4, 3, 7]} $\rightarrow$ \texttt{x+x}};
+        \end{tikzpicture}
+        \caption{The worked mapping example from slide 3. Each codon picks a production for the left-most non-terminal using the mod rule.}
+        \label{fig:mapping}
+    \end{figure}
 
     The engine is generational and keeps the best 1\%.
     Parents are chosen by tournament (best of five at population 500) instead of roulette, because an invalid individual's fitness is infinite.
@@ -233,10 +263,36 @@
     We first wrote this up as program size separating the winners, which agreed with Harper.
 
     Looking at the sizes showed a problem.
-    PTC2's starting programs were 3 to 14 times larger than RND's (3.2$\times$ on the ant, 5.0$\times$ on Vladislavleva-4, 5.3$\times$ on Keijzer-6 and 13.5$\times$ on the multiplexer).
+    PTC2's starting programs were 3 to 14 times larger than RND's (Figure~\ref{fig:sizeratio}, 3.2$\times$ on the ant, 5.0$\times$ on Vladislavleva-4, 5.3$\times$ on Keijzer-6 and 13.5$\times$ on the multiplexer).
     Every initialiser used one setting across all four problems, so PTC2 was allowed to build much larger programs.
     This meant ``PTC2 wins'' and ``large starting programs win'' were the same result, and we could not separate them.
     It was the calibration from Nicolau's \S4.1, which we had read and decided not to use.
+
+    \begin{figure}[htbp]
+        \centering
+        \begin{tikzpicture}
+            \begin{axis}
+                [
+                width=0.72\linewidth, height=5.2cm,
+                xbar, bar width=11pt,
+                xmin=0, xmax=15,
+                xlabel={Mean generation-0 size, PTC2 relative to RND},
+                symbolic y coords={11-multiplexer,Keijzer-6,Vladislavleva-4,Santa Fe ant},
+                ytick=data, y dir=reverse,
+                nodes near coords={\pgfmathprintnumber[fixed,fixed zerofill,precision=1]{\pgfplotspointmeta}$\times$},
+                nodes near coords align={horizontal},
+                every node near coord/.append style={font=\small},
+                axis x line*=bottom, axis y line*=left,
+                enlarge y limits=0.2,
+                tick label style={font=\small}, label style={font=\small}]
+                \addplot[fill=gray!55,draw=black] coordinates
+                    {(13.5,11-multiplexer) (5.3,Keijzer-6) (5.0,Vladislavleva-4) (3.2,Santa Fe ant)};
+                \draw[dashed] ({axis cs:1,Keijzer-6}|-{rel axis cs:0,0}) -- ({axis cs:1,Keijzer-6}|-{rel axis cs:0,1});
+            \end{axis}
+        \end{tikzpicture}
+        \caption{In the uncalibrated 30-run study, PTC2's starting programs were 3--14 times larger than RND's. The dashed line marks equal size.}
+        \label{fig:sizeratio}
+    \end{figure}
 
     \subsection{Matching Nicolau}\label{subsec:matching}
     We spent the evening fixing this.
@@ -266,9 +322,35 @@
 
     A better start did not last.
     RND starts with 52-70\% invalid individuals, and RVD or PTC2 builds the best generation 0 on every problem, but by generation 50 the gaps have closed on every problem except the multiplexer.
-    SI is the least diverse method (37-60\% unique) and is still one of the two multiplexer winners.
+    SI is the least diverse method (37-60\% unique, Figure~\ref{fig:unique}) and is still one of the two multiplexer winners.
     This means H3 holds but does not predict the final result.
     In the presentation we quoted Harper's finding that GE typically does not recover from a bad start, but on three of our four problems it did.
+
+    \begin{figure}[htbp]
+        \centering
+        \begin{tikzpicture}
+            \begin{axis}[
+                width=\linewidth, height=6cm,
+                ybar, bar width=8pt,
+                ymin=0, ymax=105,
+                ylabel={Unique at generation 0 (\%)},
+                legend image code/.code={\draw[#1] (0cm,-0.1cm) rectangle (0.3cm,0.15cm);},
+                symbolic x coords={Keijzer-6,Vladislavleva-4,Santa Fe ant,11-multiplexer},
+                xtick=data,
+                enlarge x limits=0.15,
+                legend style={at={(0.5,1.03)},anchor=south,legend columns=4,font=\small,draw=none,/tikz/every even column/.append style={column sep=10pt}},
+                axis x line*=bottom, axis y line*=left,
+                tick label style={font=\small}, label style={font=\small}]
+                \addplot[fill=white,draw=black] coordinates {(Keijzer-6,16) (Vladislavleva-4,15) (Santa Fe ant,11) (11-multiplexer,8)};
+                \addplot[fill=gray!80,draw=black] coordinates {(Keijzer-6,100) (Vladislavleva-4,100) (Santa Fe ant,100) (11-multiplexer,100)};
+                \addplot[fill=gray!25,draw=black,postaction={pattern=north east lines}] coordinates {(Keijzer-6,44) (Vladislavleva-4,37) (Santa Fe ant,43) (11-multiplexer,60)};
+                \addplot[fill=gray!50,draw=black] coordinates {(Keijzer-6,86) (Vladislavleva-4,69) (Santa Fe ant,85) (11-multiplexer,98)};
+                \legend{RND,RVD,SI,PTC2}
+            \end{axis}
+        \end{tikzpicture}
+        \caption{Unique programs at generation 0 after calibration (means over 100 runs). RND is also 52--70\% invalid, while the other three methods produce no invalid individuals. SI is the least diverse of the three, yet it is one of the two winners on the 11-multiplexer.}
+        \label{fig:unique}
+    \end{figure}
 
     Leaving out linear scaling was a mistake, and Vladislavleva-4 shows why.
     Every method's median equals the RMSE of the best constant predictor, and in 55 runs the best program was a constant, \texttt{plog(psqrt(3.0))}.
@@ -290,7 +372,8 @@
     The demo (\texttt{demo.py}) maps the slide-3 genome step by step, shows generation 0 for all four initialisers side by side on Keijzer-6, and runs a short GE run.
     The generation-0 table was the clearest way to explain RQ2.
 
-    \textbf{[Before submission, add the questions we were asked at the demonstration, how we answered, and anything we would now answer differently.]}
+    We were asked questions about the code's structure, how we planned to deal with malformed YAMLs, which made us re-evaluate how we parsed configs, and compelled a last-minute change to the codebase to add a YAML verification step in ``config.py''.
+    We were also asked structural questions about the initialisers and the research context behind them, which we were able to defend well, except in a question about post-crossover \& mutation fitness checking.
 
     The parts we could defend best were the ones backed by tests, namely the budget accounting, the round trip and the Mux11-g2 calibration.
 
@@ -299,11 +382,35 @@
     Reading Luke earlier would have helped.
 
     Luke's Theorem~1 states that if a randomly grown node has $b$ children on average, the expected tree size is $1/(1-b)$ when $b < 1$, and infinite otherwise.
-    For our Keijzer-6 \texttt{<expr>} rule, $b = (2+2+1+0)/4 = 1.25$, which makes the grammar ``explosive''.
+    For our Keijzer-6 \texttt{<expr>} rule, $b = (2+2+1+0)/4 = 1.25$, which makes the grammar ``explosive'' (Figure~\ref{fig:luke}).
     An RND genome is unbounded GROW, so about a quarter of genomes become \texttt{x} or \texttt{1.0} after two codons, and most of the rest run out of codons before finishing.
     This matches the 52\% invalid and 16\% unique individuals we measured, and the ``explosive grammars'' described by \citet{harper2010}.
     Luke also says PTC2 returns a tree of the target size ``or slightly larger'', and our overshoot bug was this without a bound.
     We could have predicted both problems before writing any code.
+
+    \begin{figure}[htbp]
+        \centering
+        \begin{tikzpicture}
+            \begin{axis}
+                [
+                width=0.72\linewidth, height=5.5cm,
+                xmin=0, xmax=1.4, ymin=0, ymax=20,
+                xlabel={Expected children per node, $b$},
+                ylabel={Expected tree size},
+                axis x line*=bottom, axis y line*=left,
+                tick label style={font=\small}, label style={font=\small}]
+                \addplot[thick,domain=0:0.95,samples=80] {1/(1-x)};
+                \draw[dashed] (axis cs:1,0) -- (axis cs:1,20);
+                \node[font=\scriptsize,anchor=west,align=left] at (axis cs:1.02,17) {infinite for\\$b \geq 1$};
+                \draw[very thick,gray] (axis cs:1.25,0) -- (axis cs:1.25,20);
+                \node[font=\scriptsize,anchor=north,align=center,fill=white,inner sep=1pt] at (axis cs:1.25,13)
+                    {Keijzer-6\\\texttt{<expr>}\\$b = 1.25$};
+                \node[font=\scriptsize,anchor=west] at (axis cs:0.1,6) {$1/(1-b)$};
+            \end{axis}
+        \end{tikzpicture}
+        \caption{Expected tree size under random growth \citep[Theorem~1]{luke2000}. Our Keijzer-6 grammar sits past the line where the expected size becomes infinite.}
+        \label{fig:luke}
+    \end{figure}
 
     \subsection{What We Would Do Next}\label{subsec:next}
     The first change would be to calibrate the initialisers from the start, and to read primary sources in full rather than through another paper's summary.
