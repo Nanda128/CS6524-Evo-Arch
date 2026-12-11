@@ -86,7 +86,7 @@ Where to find the design decisions you are most likely to be asked about:
 ## Installation
 
 ```bash
-git clone <repository-url> && cd CS6524-Evo-Arch
+git clone https://github.com/Nanda128/CS6524-Evo-Arch.git && cd CS6524-Evo-Arch
 python3 -m venv .venv
 source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
