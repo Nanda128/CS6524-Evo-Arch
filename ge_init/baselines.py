@@ -25,8 +25,7 @@ def run_random_search(problem, grammar, settings, seed):
     while evaluator.evaluations_used < settings.evaluation_budget:
         evaluations_left = settings.evaluation_budget - evaluator.evaluations_used
         batch_size = min(settings.population_size, evaluations_left)
-        for individual in sampler.create_population(batch_size, grammar, rng):
-            evaluator.evaluate(individual)
+        evaluator.evaluate_all(sampler.create_population(batch_size, grammar, rng))
 
     runtime = time.perf_counter() - start_time
     return build_run_result(problem, evaluator, settings, seed, "random_search", runtime)

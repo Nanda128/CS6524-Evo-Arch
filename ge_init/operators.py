@@ -1,4 +1,9 @@
-"""Variation and selection: tournament selection, effective one-point crossover, int-flip mutation, elitism."""
+"""Variation and selection: tournament selection, effective one-point crossover, int-flip mutation, elitism.
+
+Variation works on genomes only and never reads fitness. Selection only accepts evaluated individuals.
+"""
+
+from ge_init.mapping import require_evaluated
 
 
 def tournament_size_from_fraction(population_size, tournament_fraction):
@@ -7,7 +12,7 @@ def tournament_size_from_fraction(population_size, tournament_fraction):
 
 def tournament_selection(population, tournament_size, rng):
     contestant_positions = rng.integers(0, len(population), size=tournament_size)
-    contestants = [population[position] for position in contestant_positions]
+    contestants = require_evaluated([population[position] for position in contestant_positions])
     return min(contestants, key=lambda individual: individual.fitness)
 
 
@@ -44,5 +49,5 @@ def integer_flip_mutation(genome, used_codons, mutation_rate, codon_upper_bound,
 
 
 def select_elites(population, elite_count):
-    ranked = sorted(population, key=lambda individual: individual.fitness)
+    ranked = sorted(require_evaluated(population), key=lambda individual: individual.fitness)
     return ranked[:elite_count]

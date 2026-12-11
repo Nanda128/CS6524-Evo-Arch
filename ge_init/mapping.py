@@ -1,6 +1,9 @@
-"""Genotype to phenotype: the GE mapper (mod rule, wrapping off) and the Individual record."""
+"""Genotype to phenotype: the GE mapper (mod rule, wrapping off) and the Individual record.
 
-import math
+An Individual is created unevaluated (fitness None). Only FitnessEvaluator assigns fitness, and only
+once, after the individual has been fully created; selection refuses individuals without a fitness.
+"""
+
 from dataclasses import dataclass
 
 EXPANSION_LIMIT_WITHOUT_CODONS = 100_000
@@ -55,6 +58,10 @@ def map_genome_to_phenotype(genome, grammar, maximum_tree_depth=None):
     return MappingResult("".join(program_parts), True, codon_index, deepest_depth, nodes_expanded)
 
 
+class EvaluationOrderError(RuntimeError):
+    """An individual was selected before being evaluated, or evaluated a second time."""
+
+
 @dataclass
 class Individual:
     genome: list
@@ -63,7 +70,19 @@ class Individual:
     used_codons: int
     derivation_tree_depth: int
     derivation_tree_nodes: int
-    fitness: float = math.inf
+    fitness: float | None = None  # None until FitnessEvaluator scores it
+
+    @property
+    def is_evaluated(self):
+        return self.fitness is not None
+
+
+def require_evaluated(individuals):
+    for individual in individuals:
+        if not individual.is_evaluated:
+            raise EvaluationOrderError("an unevaluated individual reached selection; evaluate a batch of "
+                                       "offspring after creating it and before selecting from it")
+    return individuals
 
 
 def create_individual_from_genome(genome, grammar, maximum_tree_depth):

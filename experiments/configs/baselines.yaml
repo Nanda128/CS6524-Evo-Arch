@@ -28,7 +28,7 @@ problem_settings_overrides:
     initialiser_settings:
       ptc2: {minimum_size: 2, maximum_size: 14, maximum_depth: 30, tail_ratio: 0.5, reject_duplicate_phenotypes: false}
   santa_fe_ant:
-    problem_settings: {step_limit: 400}
+    problem_settings: {step_limit: 600}
     initialiser_settings:
       ptc2: {minimum_size: 3, maximum_size: 51, maximum_depth: 30, tail_ratio: 0.5, reject_duplicate_phenotypes: false}
   multiplexer11:

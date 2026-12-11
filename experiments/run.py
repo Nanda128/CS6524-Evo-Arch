@@ -1,6 +1,7 @@
 """Run every job in an experiment config in parallel, skipping runs whose result file already exists.
 
 Usage: python -m experiments.run experiments/configs/smoke_test.yaml --results results_smoke
+       python -m experiments.run experiments/configs/*.yaml --check   # validate only, run nothing
 """
 
 import argparse
@@ -12,7 +13,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from ge_init.baselines import run_hill_climber, run_random_search
-from ge_init.config import load_experiment_jobs
+from ge_init.config import ConfigError, load_experiment_jobs
 from ge_init.evolution import run_grammatical_evolution
 from ge_init.grammar import load_grammar_file
 from ge_init.problems import create_problem
@@ -53,18 +54,36 @@ def run_one_job(job_and_path):
 
 def main():
     parser = argparse.ArgumentParser(description="Run every job in an experiment config, skipping finished runs.")
-    parser.add_argument("config", type=Path)
+    parser.add_argument("config", type=Path, nargs="+")
     parser.add_argument("--workers", type=int, default=os.cpu_count())
     parser.add_argument("--results", type=Path, default=Path("results"))
+    parser.add_argument("--check", action="store_true", help="validate the configs and exit without running")
     args = parser.parse_args()
 
-    jobs = load_experiment_jobs(args.config)
+    jobs_by_config = {}
+    errors = []
+    for config_path in args.config:
+        try:
+            jobs_by_config[config_path] = load_experiment_jobs(config_path)
+        except ConfigError as error:
+            errors.append(str(error))
+    if errors:
+        parser.exit(2, "\n".join(errors) + "\n")
+    if args.check:
+        for config_path, jobs in jobs_by_config.items():
+            print(f"{config_path}: valid, {len(jobs)} runs")
+        return
+    for config_path, jobs in jobs_by_config.items():
+        run_config(config_path, jobs, args)
+
+
+def run_config(config_path, jobs, args):
     unfinished = []
     for job in jobs:
         output_path = job.result_path(args.results)
         if not output_path.exists():
             unfinished.append((job, output_path))
-    print(f"{len(jobs)} runs in {args.config}; {len(jobs) - len(unfinished)} already done; "
+    print(f"{len(jobs)} runs in {config_path}; {len(jobs) - len(unfinished)} already done; "
           f"running {len(unfinished)} on {args.workers} workers", flush=True)
 
     start_time = time.perf_counter()

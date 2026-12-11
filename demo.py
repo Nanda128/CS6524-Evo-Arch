@@ -73,8 +73,7 @@ def compare_generation_zero(problem, grammar, population_size=200):
         initialiser = create_initialiser(name, codon_upper_bound=65_536, maximum_tree_depth=30, **method_settings)
         population = initialiser.create_population(population_size, grammar, rng)
         evaluator = FitnessEvaluator(problem)
-        for individual in population:
-            evaluator.evaluate(individual)
+        evaluator.evaluate_all(population)
         summary = summarise_population(population)
         print(f"{name.upper():6}  {summary['invalid_fraction']:>7.0%}  {summary['unique_phenotype_fraction']:>15.0%}"
               f"  {summary['tree_nodes_mean']:>15.1f}  {summary['best_fitness']:>9.4f}")

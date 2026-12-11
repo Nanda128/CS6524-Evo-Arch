@@ -162,7 +162,7 @@ problem_settings_overrides:  # merged on top of the defaults, per problem
     population_size: 1000
     initialiser_settings:    # calibrated per grammar (docs/design.md)
       ptc2: {minimum_size: 2, maximum_size: 67, maximum_depth: 30, tail_ratio: 0.5}
-  santa_fe_ant:  {problem_settings: {step_limit: 400}}
+  santa_fe_ant:  {problem_settings: {step_limit: 600}}
 parameter_variants:          # optional: one-at-a-time sensitivity variants
   - {label: "pc=0.9", settings: {crossover_probability: 0.9}}
 ```
@@ -170,6 +170,22 @@ parameter_variants:          # optional: one-at-a-time sensitivity variants
 * `algorithm` is `grammatical_evolution`, `random_search` or `hill_climber`.
 * `initialiser` is `rnd`, `rvd`, `si` or `ptc2`. For the baselines, it is the sampler used to create programs.
 * Every parameter and its default value is defined in `RunSettings` in `ge_init/config.py`. Their rationale is in the "Parameter settings" section of `docs/design.md`.
+
+**Required format.** Every config is checked before any run starts (format spec at the top of `ge_init/config.py`):
+
+* `experiment_name`, `first_seed`, `number_of_runs`, `problems`, `algorithms` and `default_settings` are required
+  (`default_settings: {}` if there is nothing to set); `problem_settings_overrides` and `parameter_variants` are optional.
+  Any other top-level key is an error, so a typo such as `number_of_run` cannot silently fall back to a default.
+* Each `algorithms` entry has exactly `label`, `algorithm` and `initialiser`. Labels and `experiment_name` use only
+  letters, digits, `_`, `.` and `-`, since they become folder names.
+* Settings are checked by name, type and range (e.g. probabilities in [0, 1], `population_size` >= 2); initialiser
+  and problem settings are checked against their constructors, and the chosen initialiser must get every
+  setting it needs.
+* Duplicate keys, repeated problems, repeated algorithm labels and variant labels that map to the same results folder
+  are rejected.
+
+All problems are listed at once. To check configs without running anything:
+`python -m experiments.run experiments/configs/*.yaml --check`.
 
 **Adding a problem:** write `ge_init/problems/<name>.bnf`, subclass `ge_init.problems.base_problem.Problem`
 with a `training_fitness(phenotype) -> float` method (lower is better), and register the class in

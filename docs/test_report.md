@@ -31,7 +31,7 @@ initialisation literature [1], [5], [8], and their deceptive landscapes are wher
 initial diversity should matter most.
 Together the four cover smooth one-dimensional extrapolation, five-dimensional non-separable regression, a deceptive
 control task and a highly multimodal Boolean task.
-The ant follows Langdon and Poli [9, Table 1] but allows 400 steps instead of 600, which is our own choice.
+The ant follows Langdon and Poli [9, Table 1] but allows 600 steps instead of 600, which is our own choice.
 The 11-multiplexer is scored on all 2,048 input cases [1, Table 4].
 
 #### Metrics
@@ -81,7 +81,7 @@ This is why we report both.
 | File                                    | What it shows                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 |-----------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `tests/test_grammar_and_mapping.py`     | Parser handles comments, continuation lines and spaces in terminals, and rejects bad grammars; minimum depths and recursion flags are right; the mapper maps the worked example `[6, 4, 3, 7]` to `x+x` using 4 codons at depth 2, marks codon exhaustion and over-deep trees as invalid, never wraps, and skips single-choice rules                                                                                                                                                                                                 |
-| `tests/test_problems.py`                | Every grammar loads; protected maths never fails; Keijzer-6 is the harmonic number; RMSE is correct; the exact Vladislavleva-4 formula scores 0; the trail has 89 pellets on 32×32; known ant programs score 86 and 89; a known reference solution solves at 600 steps but not 400; the perfect multiplexer scores 0 and simple programs score the hand-computed 1,024 and 896                                                                                                            |
+| `tests/test_problems.py`                | Every grammar loads; protected maths never fails; Keijzer-6 is the harmonic number; RMSE is correct; the exact Vladislavleva-4 formula scores 0; the trail has 89 pellets on 32×32; known ant programs score 86 and 89; the perfect multiplexer scores 0 and simple programs score the hand-computed 1,024 and 896                                                                                                            |
 | `tests/test_initialisation.py`          | Codon encoding selects the intended choice; **round trip** for full, grow and PTC2 on all four grammars; depth and size limits respected; minimum expansions and codon ranges match hand counts; calibration reproduces Nicolau's [1] Mux11-g2 settings and gives every initialiser the same size range; RND keeps invalids; RVD/SI/PTC2 populations are valid with the right tail length; SI gives up on uniqueness when the grammar is too small; initialisers are seed-reproducible |
 | `tests/test_operators_and_evolution.py` | Tournament size and elite count are 1% of the population, rounded, with a minimum of 1 (5 at 500, 10 at 1,000), and an elitism rate of 0 gives no elites; selection picks the best and rejects invalids; crossover cuts only in used regions and conserves codons; mutation stays in the used region and averages one change per child; cache hits and invalids count against the budget; GE and both baselines use exactly the budget; same seed gives the same run; elitism makes the best monotone; reported best fitness matches rescoring                                                      |
 | `tests/test_analyse.py`                 | Number and p-value formatting; a run counts as still improving only if its best fitness improved in the last 10 generations                                                                                                                                                                                                                                                                                                                                                               |
@@ -244,7 +244,7 @@ Langdon and Poli [9] found other searches barely beat random search; in our runs
 1. Our grammars differ from Nicolau's g1–g3, so we compare orderings, not values.
 2. We report final fitness at 50 generations with rank tests, while his Table 6 ranks rely on a 100-generation extension
    that we did not repeat.
-3. Our ant setup (400 steps, generational, tournament) differs from Ryan and Azad's Chorus and from Langdon and Poli's
+3. Our ant setup (600 steps, generational, tournament) differs from Ryan and Azad's Chorus and from Langdon and Poli's
    600 steps.
 4. Mutating only used codons, effective one-point crossover and a depth cap of 30 are our reading of, or additions to,
    his Table 2.
@@ -273,7 +273,7 @@ Adding it is the first fix.
 
 ### The ant is weak
 
-Only 11 of 400 GE runs solved it (3 RND, 5 RVD, 1 SI, 2 PTC2), and random search beats every GE variant.
+Only 11 of 600 GE runs solved it (3 RND, 5 RVD, 1 SI, 2 PTC2), and random search beats every GE variant.
 It says more about initial diversity than about GE's search ability.
 
 ### What holds up

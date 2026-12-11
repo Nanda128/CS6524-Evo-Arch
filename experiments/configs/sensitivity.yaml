@@ -25,7 +25,7 @@ problem_settings_overrides:
     initialiser_settings:
       rvd: {genome_length: 30}
   santa_fe_ant:
-    problem_settings: {step_limit: 400}
+    problem_settings: {step_limit: 600}
     initialiser_settings:
       rvd: {genome_length: 51}
 

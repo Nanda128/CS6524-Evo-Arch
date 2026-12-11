@@ -7,7 +7,7 @@ from experiments.run import ALGORITHMS_BY_NAME
 from ge_init.config import RunSettings, elite_count_from_fraction
 from ge_init.evaluation import FitnessEvaluator
 from ge_init.grammar import load_grammar_file
-from ge_init.mapping import Individual
+from ge_init.mapping import EvaluationOrderError, Individual
 from ge_init.operators import (
     effective_one_point_crossover,
     integer_flip_mutation,
@@ -32,7 +32,8 @@ def individual_with_fitness(fitness, phenotype="x"):
 
 
 def small_settings(**overrides):
-    values = dict(population_size=40, generations=5, initialiser="ptc2", initialiser_settings=SMALL_INITIALISER_SETTINGS,
+    values = dict(population_size=40, generations=5, initialiser="ptc2",
+                  initialiser_settings=SMALL_INITIALISER_SETTINGS,
                   hill_climber_restart_after_stagnant_evaluations=50)
     values.update(overrides)
     return RunSettings(**values)
@@ -106,7 +107,7 @@ def test_elites_are_the_best_individuals():
 
 def test_evaluator_counts_cache_hits_and_invalid_individuals_against_the_budget():
     evaluator = FitnessEvaluator(create_problem("keijzer6"))
-    first, repeat = individual_with_fitness(math.inf, "x"), individual_with_fitness(math.inf, "x")
+    first, repeat = individual_with_fitness(None, "x"), individual_with_fitness(None, "x")
     invalid = Individual(genome=[1], phenotype=None, is_valid=False, used_codons=1,
                          derivation_tree_depth=1, derivation_tree_nodes=1)
     evaluator.evaluate(first)
@@ -116,6 +117,43 @@ def test_evaluator_counts_cache_hits_and_invalid_individuals_against_the_budget(
     assert evaluator.cache_hits == 1
     assert repeat.fitness == first.fitness
     assert invalid.fitness == math.inf
+
+
+def test_selection_refuses_unevaluated_individuals():
+    population = [individual_with_fitness(1.0), individual_with_fitness(None)]
+    with pytest.raises(EvaluationOrderError):
+        select_elites(population, 1)
+    with pytest.raises(EvaluationOrderError):
+        for _ in range(50):
+            tournament_selection(population, 2, np.random.default_rng(0))
+
+
+def test_each_individual_is_evaluated_once():
+    evaluator = FitnessEvaluator(create_problem("keijzer6"))
+    individual = individual_with_fitness(None, "x")
+    evaluator.evaluate(individual)
+    with pytest.raises(EvaluationOrderError):
+        evaluator.evaluate(individual)
+    assert evaluator.evaluations_used == 1
+
+
+def test_offspring_are_created_unevaluated_and_scored_in_one_batch_afterwards(monkeypatch):
+    from ge_init import evolution
+    problem = create_problem("keijzer6")
+    grammar = load_grammar_file(problem.grammar_path)
+    settings = small_settings(generations=2)
+    batches = []
+    original_evaluate_all = FitnessEvaluator.evaluate_all
+
+    def recording_evaluate_all(self, individuals):
+        batches.append([individual.is_evaluated for individual in individuals])
+        return original_evaluate_all(self, individuals)
+
+    monkeypatch.setattr(FitnessEvaluator, "evaluate_all", recording_evaluate_all)
+    evolution.run_grammatical_evolution(problem, grammar, settings, seed=1)
+    offspring_per_generation = settings.population_size - settings.elite_count
+    assert [len(batch) for batch in batches] == [settings.population_size] + [offspring_per_generation] * 2
+    assert not any(any(batch) for batch in batches)
 
 
 @pytest.mark.parametrize("initialiser", ["rnd", "rvd", "si", "ptc2"])
@@ -159,5 +197,6 @@ def test_baselines_use_the_same_budget_as_ge(baseline):
 def test_ge_improves_on_a_trivial_program():
     problem = create_problem("santa_fe_ant")
     grammar = load_grammar_file(problem.grammar_path)
-    result = ALGORITHMS_BY_NAME["grammatical_evolution"](problem, grammar, small_settings(population_size=100, generations=10), seed=15)
+    result = ALGORITHMS_BY_NAME["grammatical_evolution"](problem, grammar,
+                                                         small_settings(population_size=100, generations=10), seed=15)
     assert result["best_training_fitness"] < 86.0

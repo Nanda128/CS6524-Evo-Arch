@@ -1,4 +1,4 @@
-"""The Santa Fe ant trail: a control problem; fitness is food left uneaten after 400 steps."""
+"""The Santa Fe ant trail: a control problem; fitness is food left uneaten after 600 steps."""
 
 import re
 
@@ -102,7 +102,7 @@ class SantaFeAnt(Problem):
     success_threshold = 0.0
     fitness_description = "food pellets left uneaten out of 89 (lower is better)"
 
-    def __init__(self, step_limit=400, trail_path=PROBLEM_DIRECTORY / "santa_fe_trail.txt"):
+    def __init__(self, step_limit=600, trail_path=PROBLEM_DIRECTORY / "santa_fe_trail.txt"):
         self.step_limit = step_limit
         self.food_cells, self.grid_rows, self.grid_columns = load_trail(trail_path)
 

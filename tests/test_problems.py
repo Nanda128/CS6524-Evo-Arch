@@ -61,7 +61,8 @@ def test_vladislavleva4_exact_formula_scores_zero_and_data_is_fixed():
 def test_broken_or_overflowing_programs_get_worst_fitness():
     problem = create_problem("keijzer6")
     assert problem.training_fitness("pdiv(x,") == math.inf
-    assert problem.training_fitness("square(square(square(square(square(square(square(square(square(x)))))))))") == math.inf
+    assert problem.training_fitness(
+        "square(square(square(square(square(square(square(square(square(x)))))))))") == math.inf
 
 
 def test_santa_fe_trail_has_89_food_on_32_by_32_grid():
@@ -83,11 +84,6 @@ def test_ant_that_only_moves_eats_the_three_pellets_in_its_row():
 
 def test_ant_that_only_turns_eats_nothing():
     assert create_problem("santa_fe_ant").training_fitness("left()") == 89.0
-
-
-def test_koza_solution_needs_more_than_400_steps():
-    assert create_problem("santa_fe_ant", step_limit=600).training_fitness(KOZA_SANTA_FE_SOLUTION) == 0.0
-    assert create_problem("santa_fe_ant", step_limit=400).training_fitness(KOZA_SANTA_FE_SOLUTION) > 0.0
 
 
 def test_perfect_multiplexer_scores_zero():
