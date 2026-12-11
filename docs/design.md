@@ -308,7 +308,7 @@ The [test report](test_report.md) uses the same numbers. References [11]–[15] 
 
 OpenAI Codex assisted with the literature check, documentation, Git organisation and validation described in Part B. Claude Code (Claude Opus 5.5) assisted with the later restructuring, calibration and results review described in Part C, items C1–C7. A later Claude Code session, running Claude Sonnet 5.5, added the worked examples and figures described in C8.
 
-Codex work was carried out by MrMoody098. Claude Code work was carried out by Nanda128, with the resulting changes committed by the developer.
+Codex work was carried out by MrMoody098. The Claude Code work in C1–C7 was carried out by Nanda128, with the resulting changes committed by the developer.
 
 The commit messages were not annotated to flag AI assistance; they carry ordinary descriptive messages. This appendix is the record of which changes were AI-assisted and how they were validated.
 
@@ -496,7 +496,7 @@ Late in the project we used Claude Code, Anthropic's coding agent, running Claud
 
 ### C8. Worked examples and figures in this document
 
-**Prompts.** "is there any nice diagrams in our design.md that woul help" and "is there anything else that would be nice". Claude proposed six visuals; the follow-up approved all of them by pasting the list: "A grammar-mapping walkthrough … A comparison of the four initialisers … A crossover and mutation picture … A PTC2 growth diagram … A results overview … A data-flow diagram of one run's JSON", with "you can add a declaration for this prompt also in the design.md". This session ran Claude Sonnet 5.5, not Opus 5.5, and its changes are uncommitted at the time of writing.
+**Prompts.** "is there any nice diagrams in our design.md that woul help" and "is there anything else that would be nice". Claude proposed six visuals; the follow-up approved all of them by pasting the list: "A grammar-mapping walkthrough … A comparison of the four initialisers … A crossover and mutation picture … A PTC2 growth diagram … A results overview … A data-flow diagram of one run's JSON", with "you can add a declaration for this prompt also in the design.md". This session ran Claude Sonnet 5.5, not Opus 5.5, and it was run by MrMoody098, who committed its changes as `ea88e8c`.
 
 **Output.** The section "Worked examples and figures" in this document, and `docs/figures/make_design_figures.py` with three generated images (`crossover_mutation.png`, `initialiser_generation0.png`, `initialiser_effect_sizes.png`). The section holds a step-by-step mapping table on the Santa Fe ant grammar, a Mermaid diagram of the four initialisers, a step-by-step PTC2 trace, the crossover and mutation picture, the results overview (the existing `reports/figures/convergence.png` reused, plus a new A12 heatmap) and a Mermaid data-flow diagram of one run.
 

@@ -127,6 +127,12 @@ choose the number of processes (default: all cores). The runner writes each run 
 soon as it finishes and skips runs that are already on disk, so you can stop it and restart it
 without losing work.
 
+**The raw results are not in the repository.** `results/` is listed in `.gitignore`, so a fresh clone has
+no run files; only the tables and figures built from them (`reports/results_summary.md` and
+`reports/figures/`) are committed. To regenerate the raw files, run the three commands above (about 18 minutes
+for the main ablation and baselines on the 16-core machine; the sensitivity study's time was not recorded).
+`python -m experiments.analyse` then rebuilds `reports/` from them.
+
 ### Reproducibility and seeds
 
 Each config sets `first_seed` and `number_of_runs`. The main ablation and the baselines use **seeds 1000–1099** (100 runs);
@@ -141,7 +147,7 @@ these values, a tiny difference can occasionally change which individual wins a 
 diverges. We checked this by re-running stored seeds on Linux with Python 3.10 / NumPy 2.2: the Santa Fe
 ant and multiplexer runs matched exactly, while some regression runs matched only to ~1e-15 at first and
 then followed a different path. The distributions (and so the statistics) are what we claim are
-reproducible; the raw JSON in `results/` is the exact record of the runs we report.
+reproducible; the raw JSON we generated is the exact record of the runs we report (it is not committed, see above).
 
 ## Configuration
 
